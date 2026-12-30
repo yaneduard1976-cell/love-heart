@@ -2,6 +2,8 @@
 <!--
 В основе — love-heart-Public: https://github.com/hadipashaw/love-heart-Public
 Дополнено управлением жестами, разлётом слов и пульсацией.
+Версия 2: объёмное 3D-сердце из слов, пролёт камеры внутрь и подписи на разных языках.
+Список признаний и обработка касаний/мыши взяты из первой версии.
 
 MIT License
 
@@ -29,26 +31,22 @@ SOFTWARE.
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#3a0010">
   <meta name="color-scheme" content="dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-  <title>Я люблю тебя</title>
+  <title>Я тебя люблю</title>
   <link rel="icon" href="data:,">
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #000;
+      background: #2a000c;
       touch-action: none;
       overscroll-behavior: none;
       -webkit-user-select: none;
@@ -75,15 +73,66 @@ SOFTWARE.
       padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
                env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     }
+    /* Подпись внизу: признание и название языка */
+    #caption {
+      position: absolute;
+      left: 0;
+      right: 0;
+      text-align: center;
+      pointer-events: none;
+      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia,
+                   "Times New Roman", "Noto Serif", "Liberation Serif", "Noto Serif CJK SC",
+                   "Noto Serif CJK JP", "Noto Serif CJK KR", "Noto Naskh Arabic",
+                   "Noto Serif Devanagari", "Noto Serif Georgian", serif;
+      font-style: italic;
+      color: #fff1ee;
+      text-shadow: 0 0 10px rgba(255, 190, 200, .55), 0 0 26px rgba(255, 80, 120, .45);
+      transition: opacity .55s ease;
+      opacity: 0;
+      padding: 0 16px;
+    }
+    #caption .phrase {
+      display: block;
+      font-weight: 600;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+    #caption .lang {
+      display: block;
+      margin-top: .25em;
+      font-weight: 500;
+      font-size: .36em;
+      letter-spacing: .04em;
+      color: rgba(255, 214, 220, .78);
+      text-shadow: 0 0 8px rgba(255, 120, 150, .5);
+    }
+    /* Крупное признание в центре во время пролёта внутрь */
+    #focus {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      white-space: nowrap;
+      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia,
+                   "Times New Roman", "Noto Serif", "Liberation Serif", "Noto Serif CJK SC",
+                   "Noto Serif CJK JP", "Noto Serif CJK KR", "Noto Naskh Arabic",
+                   "Noto Serif Devanagari", "Noto Serif Georgian", serif;
+      font-style: italic;
+      font-weight: 600;
+      color: #fff8f6;
+      text-shadow: 0 0 6px rgba(255, 255, 255, .8), 0 0 22px rgba(255, 170, 190, .75), 0 0 48px rgba(255, 60, 110, .55);
+      opacity: 0;
+      transition: opacity .7s ease;
+    }
     #hint {
       position: absolute;
       left: calc(20px + env(safe-area-inset-left, 0px));
       right: calc(20px + env(safe-area-inset-right, 0px));
-      bottom: calc(32px + env(safe-area-inset-bottom, 0px));
       text-align: center;
-      font: 400 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-      letter-spacing: .025em;
-      color: rgba(255, 210, 222, .62);
+      font: 400 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      letter-spacing: .02em;
+      color: rgba(255, 214, 224, .7);
       pointer-events: none;
       opacity: 0;
       transition: opacity .8s ease;
@@ -98,21 +147,232 @@ SOFTWARE.
       clip-path: inset(50%);
       white-space: nowrap;
     }
-    @media (max-height: 480px) {
-      #hint { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
-    }
     @media (prefers-reduced-motion: reduce) {
-      #hint { transition: none; }
+      #hint, #caption, #focus { transition: none; }
     }
+
+    /* ---------- Вступление ---------- */
+    #opening {
+      --love-font: "PT Serif", Georgia, "Noto Serif", "Times New Roman", "Liberation Serif", serif;
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      overflow: hidden;
+      font-family: var(--love-font);
+      touch-action: none;
+    }
+    #opening[hidden] { display: none; }
+    #opening-bg {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 85% 48% at 50% 46%, #c51b55 0%, rgba(174, 12, 68, .72) 28%, rgba(105, 2, 39, .55) 58%, transparent 100%),
+        radial-gradient(ellipse 130% 100% at 50% 50%, #85032f 0%, #4c001b 55%, #210008 100%);
+    }
+    #opening-fx { z-index: 1; pointer-events: none; cursor: default; }
+    #q-place {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px))
+               calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+      pointer-events: none;
+    }
+    #q-card {
+      position: relative;
+      width: min(100%, 390px);
+      padding: 36px 20px 28px;
+      border-radius: 28px;
+      text-align: center;
+      color: #fff5ef;
+      background: linear-gradient(155deg, rgba(255, 220, 226, .19), rgba(98, 5, 39, .38) 45%, rgba(62, 0, 25, .47));
+      border: 1px solid rgba(255, 201, 211, .52);
+      box-shadow: 0 0 0 1px rgba(255, 120, 155, .08), 0 0 26px rgba(255, 105, 150, .32),
+                  inset 0 1px 1px rgba(255, 255, 255, .32), inset 0 -12px 30px rgba(70, 0, 25, .16),
+                  0 24px 65px rgba(30, 0, 12, .45);
+      -webkit-backdrop-filter: blur(14px) saturate(125%);
+      backdrop-filter: blur(14px) saturate(125%);
+      pointer-events: auto;
+    }
+    #q-card::before {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border: 1px solid rgba(255, 218, 220, .17);
+      border-radius: 21px;
+      pointer-events: none;
+    }
+    #q-heart {
+      width: 52px;
+      height: 48px;
+      margin: 0 auto 20px;
+      filter: drop-shadow(0 0 10px rgba(255, 150, 177, .65));
+    }
+    #q-heart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .q-ornament {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      height: 20px;
+      margin: 0 0 22px;
+      color: rgba(255, 225, 221, .72);
+      font-size: 12px;
+      line-height: 1;
+    }
+    .q-ornament::before, .q-ornament::after {
+      content: "";
+      width: 52px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 218, 218, .55));
+    }
+    .q-ornament::after { transform: scaleX(-1); }
+    #q-title {
+      font-family: var(--love-font);
+      font-size: clamp(29px, 8.6vw, 43px);
+      font-style: italic;
+      font-weight: 400;
+      line-height: 1.2;
+      letter-spacing: -.015em;
+      white-space: nowrap;
+      text-shadow: 0 0 18px rgba(255, 181, 195, .42), 0 2px 6px rgba(50, 0, 18, .45);
+    }
+    #q-note {
+      min-height: 20px;
+      margin-top: 20px;
+      font: italic 400 14px/20px var(--love-font);
+      color: rgba(255, 226, 225, .8);
+    }
+    .q-buttons {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 0 2px;
+    }
+    #yes-btn, #no-btn, #no-slot {
+      width: 118px;
+      height: 50px;
+      border-radius: 999px;
+      flex: 0 0 auto;
+    }
+    #yes-btn {
+      position: relative;
+      z-index: 5;
+      border: 1px solid rgba(255, 247, 239, .9);
+      background: linear-gradient(180deg, #fff9f3 0%, #ffdfdf 52%, #f8bfca 100%);
+      color: #850b32;
+      font: 700 21px/1 var(--love-font);
+      letter-spacing: .02em;
+      cursor: pointer;
+      transform-origin: 20% 50%;
+      box-shadow: 0 0 18px rgba(255, 180, 193, .48), 0 6px 16px rgba(50, 0, 20, .25), inset 0 1px 0 #fff;
+      touch-action: none;
+    }
+    #yes-btn:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+    #yes-btn:active { background: linear-gradient(180deg, #fff, #ffd0d6); }
+    #no-btn:focus, #no-btn:focus-visible { outline: none; }
+    #no-btn {
+      position: absolute;
+      left: 0;
+      top: 0;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 217, 221, .43);
+      background: linear-gradient(180deg, rgba(112, 10, 48, .94), rgba(77, 3, 30, .94));
+      color: rgba(255, 239, 235, .92);
+      font: 400 20px/1 var(--love-font);
+      box-shadow: 0 5px 18px rgba(35, 0, 14, .2), inset 0 1px 0 rgba(255, 255, 255, .12);
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+      will-change: transform;
+    }
+    #q-message {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      z-index: 3;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      color: #fffaf5;
+      font-family: var(--love-font);
+      font-style: italic;
+      font-weight: 400;
+      line-height: 1.08;
+      text-shadow: 0 2px 3px rgba(85, 0, 29, .65), 0 0 14px rgba(95, 0, 32, .7), 0 0 30px rgba(100, 0, 35, .45);
+    }
+    #q-message span { display: block; white-space: nowrap; padding: 0 .06em; }
+    #q-message .msg-name {
+      font-size: 1.28em;
+      font-weight: 700;
+      margin-top: .12em;
+      color: #fff;
+    }
+    .msg-ornament {
+      font-size: 16px !important;
+      line-height: 1 !important;
+      margin: 10px 0 0;
+      font-style: normal;
+      letter-spacing: .35em;
+      color: rgba(255, 235, 225, .9);
+    }
+    @media (max-width: 350px) {
+      #q-place { padding-left: calc(12px + env(safe-area-inset-left, 0px)); padding-right: calc(12px + env(safe-area-inset-right, 0px)); }
+      #q-card { padding: 28px 15px 22px; border-radius: 24px; }
+      #q-title { font-size: 28px; }
+      #yes-btn, #no-btn, #no-slot { width: 100px; height: 46px; }
+      #q-heart { width: 42px; height: 38px; margin-bottom: 16px; }
+    }
+    @media (max-height: 500px) {
+      #q-place { padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+      #q-card { padding: 18px 20px 16px; width: min(100%, 410px); }
+      #q-heart { width: 32px; height: 29px; margin-bottom: 8px; }
+      #q-title { font-size: 32px; }
+      .q-ornament { margin-bottom: 12px; height: 14px; }
+      #q-note { margin-top: 12px; min-height: 18px; }
+    }
+    main.pre-opening #caption, main.pre-opening #hint, main.pre-opening #focus { visibility: hidden; }
   </style>
 </head>
 <body>
   <main>
-    <h1 class="sr-only">Я люблю тебя — на разных языках</h1>
+    <h1 class="sr-only">Я тебя люблю — на разных языках</h1>
     <p id="translations" class="sr-only"></p>
     <canvas id="heart" aria-hidden="true"></canvas>
+    <div id="focus" aria-hidden="true"></div>
+    <div id="caption" aria-hidden="true"><span class="phrase"></span><span class="lang"></span></div>
     <div id="safe-area" aria-hidden="true"></div>
-    <p id="hint">Проведи пальцем, чтобы закружить слова</p>
+    <p id="hint">Проведи пальцем — слова разлетятся.<br>Двойное касание — заглянуть внутрь сердца</p>
+
+    <section id="opening" aria-label="Вступление">
+      <div id="opening-bg" aria-hidden="true"></div>
+      <canvas id="opening-fx" aria-hidden="true"></canvas>
+      <div id="q-place">
+        <div id="q-card" role="dialog" aria-modal="true" aria-labelledby="q-title">
+          <div id="q-heart" aria-hidden="true">
+            <svg viewBox="0 0 64 58"><defs><linearGradient id="small-heart-fill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff4ec"/><stop offset=".45" stop-color="#ffb3c2"/><stop offset="1" stop-color="#f04475"/></linearGradient></defs>
+            <path d="M32 53C27 48 5 33 5 18 5 7 13 3 20 3c5 0 9 3 12 8 3-5 7-8 12-8 7 0 15 4 15 15 0 15-22 30-27 35Z" fill="url(#small-heart-fill)" stroke="#ffe4df" stroke-width="1"/></svg>
+          </div>
+          <h2 id="q-title">Ты меня любишь?</h2>
+          <div class="q-ornament" aria-hidden="true" style="margin-top:18px">♡</div>
+          <div class="q-buttons">
+            <button id="yes-btn" type="button" aria-label="Да, я люблю тебя">Да</button>
+            <div id="no-slot" aria-hidden="true"></div>
+          </div>
+          <div id="q-note" aria-hidden="true">Моё сердце уже знает твой ответ</div>
+        </div>
+      </div>
+      <div id="no-btn" aria-hidden="true" tabindex="-1">Нет</div>
+      <div id="q-message" role="status" aria-live="polite" aria-atomic="true"></div>
+    </section>
   </main>
 
   <script>
@@ -121,81 +381,73 @@ SOFTWARE.
 
     // Признания обращены к девушке; где возможно, род говорящего не указан.
     const PHRASES = [
-      ["ru", "Я люблю тебя"],
-      ["en", "I love you"],
-      ["ko", "사랑해"],
-      ["es", "Te amo"],
-      ["fr", "Je t’aime"],
-      ["it", "Ti amo"],
-      ["de", "Ich liebe dich"],
-      ["zh", "我爱你"],
-      ["ja", "愛してる"],
-      ["ar", "أحبكِ"],
-      ["pt", "Eu te amo"],
-      ["pl", "Kocham cię"],
-      ["tr", "Seni seviyorum"],
-      ["el", "Σ’ αγαπώ"],
-      ["hi", "मुझे तुमसे प्यार है"],
-      ["sv", "Jag älskar dig"],
-      ["da", "Jeg elsker dig"],
-      ["no", "Jeg elsker deg"],
-      ["fi", "Rakastan sinua"],
-      ["uk", "Я тебе кохаю"],
-      ["nl", "Ik hou van je"],
-      ["cs", "Miluji tě"],
-      ["ro", "Te iubesc"],
-      ["hu", "Szeretlek"],
-      ["fa", "دوستت دارم"],
-      ["id", "Aku cinta kamu"],
-      ["th", "รักเธอ"],
-      ["fil", "Mahal kita"],
-      ["ka", "მიყვარხარ"],
-      ["sw", "Nakupenda"]
+      ["ru", "Я тебя люблю", "Русский"],
+      ["en", "I love you", "English"],
+      ["ko", "사랑해", "한국어"],
+      ["es", "Te amo", "Español"],
+      ["fr", "Je t’aime", "Français"],
+      ["it", "Ti amo", "Italiano"],
+      ["de", "Ich liebe dich", "Deutsch"],
+      ["zh", "我爱你", "中文"],
+      ["ja", "愛してる", "日本語"],
+      ["ar", "أحبكِ", "العربية"],
+      ["pt", "Eu te amo", "Português"],
+      ["pl", "Kocham cię", "Polski"],
+      ["tr", "Seni seviyorum", "Türkçe"],
+      ["el", "Σ’ αγαπώ", "Ελληνικά"],
+      ["hi", "मुझे तुमसे प्यार है", "हिन्दी"],
+      ["sv", "Jag älskar dig", "Svenska"],
+      ["da", "Jeg elsker dig", "Dansk"],
+      ["no", "Jeg elsker deg", "Norsk"],
+      ["fi", "Rakastan sinua", "Suomi"],
+      ["uk", "Я тебе кохаю", "Українська"],
+      ["nl", "Ik hou van je", "Nederlands"],
+      ["cs", "Miluji tě", "Čeština"],
+      ["ro", "Te iubesc", "Română"],
+      ["hu", "Szeretlek", "Magyar"],
+      ["fa", "دوستت دارم", "فارسی"],
+      ["id", "Aku cinta kamu", "Bahasa Indonesia"],
+      ["th", "รักเธอ", "ไทย"],
+      ["fil", "Mahal kita", "Filipino"],
+      ["ka", "მიყვარხარ", "ქართული"],
+      ["sw", "Nakupenda", "Kiswahili"]
     ];
 
-    const BASE_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, "Noto Sans"';
+    // Курсивный антиквенный шрифт с запасными вариантами для разных систем и письменностей.
+    const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", "Noto Serif", "Liberation Serif"';
     const SCRIPT_FONTS = {
-      ko: '"Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", ',
-      zh: '"PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", ',
-      ja: '"Hiragino Sans", "Hiragino Kaku Gothic Sans", "Noto Sans CJK JP", "Noto Sans JP", ',
-      ar: '"Geeza Pro", "Noto Sans Arabic", "Noto Naskh Arabic", ',
-      fa: '"Geeza Pro", "Noto Sans Arabic", "Noto Naskh Arabic", ',
-      hi: '"Kohinoor Devanagari", "Noto Sans Devanagari", ',
-      th: '"Thonburi", "Noto Sans Thai", ',
-      ka: '"Noto Sans Georgian", '
+      ko: '"Noto Serif CJK KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", ',
+      zh: '"Noto Serif CJK SC", "Songti SC", "Noto Serif SC", "SimSun", ',
+      ja: '"Noto Serif CJK JP", "Hiragino Mincho ProN", "Yu Mincho", "MS Mincho", ',
+      ar: '"Noto Naskh Arabic", "Geeza Pro", "Noto Sans Arabic", ',
+      fa: '"Noto Naskh Arabic", "Geeza Pro", "Noto Sans Arabic", ',
+      hi: '"Noto Serif Devanagari", "Kohinoor Devanagari", "Noto Sans Devanagari", ',
+      th: '"Thonburi", "Noto Serif Thai", "Noto Sans Thai", ',
+      ka: '"Noto Serif Georgian", "Noto Sans Georgian", '
     };
-    const PALETTE = ["#ff4f7b", "#ff789b", "#ff5c68", "#ffa0b5", "#ff3f75", "#ff8a9e"];
     const TAU = Math.PI * 2;
+    // Тестовый режим: фиксированное разрешение и отладочный поворот
+    const TEST = /(?:^|[?&])test=1(?:&|$)/.test(location.search);
+    const isRTL = i => PHRASES[i][0] === "ar" || PHRASES[i][0] === "fa";
+    const fontFor = (i, size, weight) =>
+      "italic " + (weight || 600) + " " + size + "px " + (SCRIPT_FONTS[PHRASES[i][0]] || "") + SERIF + ", serif";
+    const displayText = i => isRTL(i) ? "\u2067" + PHRASES[i][1] + "\u2069" : PHRASES[i][1];
 
-    const canvas = document.getElementById("heart");
-    const ctx = canvas.getContext("2d", { alpha: false });
+    let canvas = document.getElementById("heart");
     const hint = document.getElementById("hint");
     const safeArea = document.getElementById("safe-area");
+    const captionEl = document.getElementById("caption");
+    const captionPhrase = captionEl.querySelector(".phrase");
+    const captionLang = captionEl.querySelector(".lang");
+    const focusEl = document.getElementById("focus");
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduced = motionQuery.matches;
 
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
-    const isRTL = index => PHRASES[index][0] === "ar" || PHRASES[index][0] === "fa";
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
-    function fontFor(index, size) {
-      const lang = PHRASES[index][0];
-      return `600 ${size}px ${SCRIPT_FONTS[lang] || ""}${BASE_FONT}, sans-serif`;
-    }
-
-    function displayText(index) {
-      // Изолируем направление арабского и персидского текста.
-      const text = PHRASES[index][1];
-      return isRTL(index) ? "\u2067" + text + "\u2069" : text;
-    }
-
-    function setDirection(c, index) {
-      if ("direction" in c) c.direction = isRTL(index) ? "rtl" : "ltr";
-      c.textAlign = "center";
-      c.textBaseline = "alphabetic";
-    }
-
-    // Постоянная последовательность даёт одинаковую красивую раскладку.
     function seeded(seed) {
       return function () {
         seed = (seed + 0x6D2B79F5) >>> 0;
@@ -206,841 +458,2152 @@ SOFTWARE.
       };
     }
 
-    // Параметрическое сердце из исходного проекта; ось Y направлена вниз.
-    function heart(a) {
-      return [
-        16 * Math.sin(a) ** 3,
-        -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))
-      ];
-    }
-
-    const rawHeart = Array.from({ length: 720 }, (_, i) => heart(TAU * i / 720));
-    const minY = Math.min(...rawHeart.map(p => p[1]));
-    const maxY = Math.max(...rawHeart.map(p => p[1]));
-    const heartHeight = maxY - minY;
-    const heartMiddle = (maxY + minY) / 2;
-    const POLY = rawHeart.map(([x, y]) => [x, y - heartMiddle]);
-    const HALF_H = heartHeight / 2;
-
-    function spans(y) {
-      const xs = [];
-      for (let i = 0; i < POLY.length; i++) {
-        const [x1, y1] = POLY[i];
-        const [x2, y2] = POLY[(i + 1) % POLY.length];
-        if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) {
-          xs.push(x1 + (y - y1) * (x2 - x1) / (y2 - y1));
-        }
-      }
-      xs.sort((a, b) => a - b);
-      const result = [];
-      for (let i = 0; i + 1 < xs.length; i += 2) result.push([xs[i], xs[i + 1]]);
-      return result;
-    }
-
-    function intersect(a, b) {
-      const result = [];
-      for (const x of a) for (const y of b) {
-        const lo = Math.max(x[0], y[0]);
-        const hi = Math.min(x[1], y[1]);
-        if (hi > lo) result.push([lo, hi]);
-      }
-      return result;
-    }
-
-    document.getElementById("translations").textContent =
-      PHRASES.map(p => p[1]).join(" · ");
-
-    const measureCanvas = document.createElement("canvas");
-    const measure = measureCanvas.getContext("2d");
-    const metrics = PHRASES.map((_, i) => {
-      measure.font = fontFor(i, 100);
-      setDirection(measure, i);
-      const m = measure.measureText(displayText(i));
-      return {
-        width: Math.max(m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 100,
-        left: m.actualBoundingBoxLeft / 100,
-        right: m.actualBoundingBoxRight / 100,
-        ascent: m.actualBoundingBoxAscent / 100,
-        descent: m.actualBoundingBoxDescent / 100
-      };
-    });
-
+    // ---------- Размеры экрана ----------
     let width = 0, height = 0, dpr = 1;
-    let unit = 1, cx = 0, cy = 0;
     let insets = { top: 0, right: 0, bottom: 0, left: 0 };
-    let particles = [];
-    let sprites = [];
-    let layoutKey = "";
-    let background = document.createElement("canvas");
-    let halo = document.createElement("canvas");
-    let haloSize = { w: 0, h: 0 };
+    let layout = null; // cx, cy, unit (пикселей на единицу сердца), focal
 
-    let mode = "returning";
-    let angle = 0;
-    let glow = 0;
-    let pulse = 0;
-    let pulseClock = 0;
-    let clock = 0;
-    let lastTime = 0;
-    let used = false;
-    let gesture = null;
-    let lastTouch = -Infinity;
-    let frameId = 0;
-
-    // Заполняем сердце горизонтальными строками, как в исходном проекте.
-    function makeLayout(font) {
-      const rng = seeded(11);
-      const counts = PHRASES.map(() => 0);
-      const placed = [];
-      const rowH = font * 1.48;
-      const gap = font * .62;
-      const rows = Math.floor((heartHeight - font * .35) / rowH);
-      const offset = font * .28;
-
-      for (let row = 0; row < rows; row++) {
-        const y = -HALF_H + offset + (row + .5) * rowH;
-        const half = font * .53;
-
-        // Проверяем несколько сечений, чтобы слова не выходили за контур.
-        let segments = spans(y);
-        for (const sy of [y - half, y + half, y - half / 2, y + half / 2]) {
-          segments = intersect(segments, spans(sy));
-        }
-
-        for (let [lo, hi] of segments) {
-          lo += font * .12;
-          hi -= font * .12;
-          const available = hi - lo;
-          let bestLine = null;
-          let bestCost = Infinity;
-
-          // Из нескольких вариантов выбираем строку с плотным и разнообразным заполнением.
-          for (let trial = 0; trial < 16; trial++) {
-            const line = [];
-            let total = 0;
-            let cost = 0;
-            while (line.length < 20) {
-              const space = available - total - gap * line.length;
-              let best = -1, bestScore = Infinity;
-              for (let i = 0; i < PHRASES.length; i++) {
-                const w = metrics[i].width * font;
-                if (w * .88 > space || line.includes(i)) continue;
-                const score = counts[i] * 5 + rng() * 8 - (w / Math.max(space, .01)) * 3;
-                if (score < bestScore) {
-                  bestScore = score;
-                  best = i;
-                }
-              }
-              if (best < 0) break;
-              line.push(best);
-              total += metrics[best].width * font;
-              cost += counts[best] === 0 ? -9 : counts[best] * 2.2;
-
-              const n = line.length;
-              const needed = total + gap * (n - 1);
-              const ratio = needed / available;
-              const fitCost = ratio <= 1
-                ? Math.max(0, .88 - ratio) * 65
-                : (ratio - 1) * 110;
-              if (fitCost + cost < bestCost) {
-                bestCost = fitCost + cost;
-                bestLine = line.slice();
-              }
-            }
-          }
-
-          if (!bestLine) continue;
-          const line = bestLine.map(index => ({ index, w: metrics[index].width * font }));
-          const n = line.length;
-          const total = line.reduce((sum, item) => sum + item.w, 0);
-          const preferredGap = font * .72;
-          const scale = clamp((available - preferredGap * (n - 1)) / total, .84, 1.16);
-          let spacing = n > 1 ? (available - total * scale) / (n - 1) : 0;
-          spacing = Math.min(spacing, font * 1.65);
-          const usedWidth = total * scale + spacing * (n - 1);
-          let x = (lo + hi) / 2 - usedWidth / 2;
-
-          for (let j = 0; j < n; j++) {
-            const item = line[j];
-            const edge = j === 0 || j === n - 1;
-            counts[item.index]++;
-            placed.push({
-              index: item.index,
-              x: x + item.w * scale / 2,
-              y,
-              font: font * scale,
-              w: item.w * scale,
-              color: edge ? (rng() < .5 ? 1 : 3) : Math.floor(rng() * PALETTE.length),
-              seed: rng()
-            });
-            x += item.w * scale + spacing;
-          }
-        }
-      }
-
-      return { placed, counts };
-    }
-
-    function buildLayout() {
-      // На телефоне оставляем текст достаточно крупным для чтения.
-      let px = clamp(Math.min(width, height) * .030, 10.5, 15.5);
-      if (width > 700 && height > 500) px = clamp(unit * .72, 14, 18);
-      let font = px / unit;
-      let layout = makeLayout(font);
-
-      for (let i = 0; i < 24; i++) {
-        const missing = layout.counts.some(c => c === 0);
-        const tooFew = layout.placed.length < PHRASES.length + 12;
-        if (!missing && !tooFew) break;
-        font *= .95;
-        layout = makeLayout(font);
-      }
-      return layout.placed;
-    }
-
-    function createParticles(layout, initial) {
-      const rng = seeded(29);
-      const old = particles;
-      particles = layout.map((p, i) => {
-        const a = rng() * TAU;
-        const distance = 5 + rng() * 17;
-        const previous = old.length ? old[i % old.length] : null;
-        const item = {
-          ...p,
-          hx: p.x,
-          hy: p.y,
-          vx: 0,
-          vy: 0,
-          rot: 0,
-          vr: 0,
-          delay: 0,
-          phase: rng() * TAU,
-          bias: rng() * 2 - 1,
-          swirl: rng() * 2 - 1,
-          stiffness: 34 + rng() * 12,
-          sprite: null
-        };
-        if (initial && !reduced) {
-          item.x = p.x + Math.cos(a) * distance;
-          item.y = p.y + Math.sin(a) * distance * 1.3;
-          item.rot = (rng() - .5) * 1.1;
-          item.delay = rng() * .35;
-          contain(item);
-        } else if (!initial && previous && mode !== "assembled") {
-          item.x = p.x + previous.x - previous.hx;
-          item.y = p.y + previous.y - previous.hy;
-          item.rot = previous.rot;
-        } else {
-          item.x = p.x;
-          item.y = p.y;
-        }
-        return item;
-      });
-    }
-
-    // Слова и их свечение заранее рисуются в отдельных изображениях.
-    function createSprites() {
-      const cache = new Map();
-      sprites = [];
-      for (const p of particles) {
-        const key = p.index + ":" + p.color + ":" + p.font.toFixed(4);
-        if (cache.has(key)) {
-          p.sprite = cache.get(key);
-          continue;
-        }
-        const m = metrics[p.index];
-        const fs = p.font * unit;
-        const pad = Math.ceil(fs * .65 + 3);
-        const w = Math.max(1, Math.ceil(m.width * fs + pad * 2));
-        const h = Math.max(1, Math.ceil(Math.max(fs * 1.3, (m.ascent + m.descent) * fs) + pad * 2));
-        const color = PALETTE[p.color];
-
-        function draw(withGlow) {
-          const c = document.createElement("canvas");
-          const resolution = withGlow ? Math.min(dpr, 1.5) : dpr;
-          c.width = Math.ceil(w * resolution);
-          c.height = Math.ceil(h * resolution);
-          const g = c.getContext("2d");
-          g.scale(resolution, resolution);
-          g.font = fontFor(p.index, fs);
-          setDirection(g, p.index);
-          const inkCenter = (m.right - m.left) * fs / 2;
-          const baseline = h / 2 + (m.ascent - m.descent) * fs / 2;
-          g.fillStyle = color;
-          if (withGlow) {
-            g.shadowColor = "#ff245f";
-            g.shadowBlur = fs * .55 * resolution;
-            g.fillText(displayText(p.index), w / 2 - inkCenter, baseline);
-            g.shadowBlur = fs * .22 * resolution;
-            g.fillText(displayText(p.index), w / 2 - inkCenter, baseline);
-          } else {
-            g.fillText(displayText(p.index), w / 2 - inkCenter, baseline);
-          }
-          return c;
-        }
-
-        const sprite = { plain: draw(false), glow: draw(true), w, h };
-        cache.set(key, sprite);
-        sprites.push(sprite);
-        p.sprite = sprite;
-      }
-    }
-
-    function traceHeart(g, scale, ox, oy) {
-      g.beginPath();
-      POLY.forEach(([x, y], i) => {
-        if (i === 0) g.moveTo(ox + x * scale, oy + y * scale);
-        else g.lineTo(ox + x * scale, oy + y * scale);
-      });
-      g.closePath();
-    }
-
-    function createBackground() {
-      background.width = Math.ceil(width * dpr);
-      background.height = Math.ceil(height * dpr);
-      const b = background.getContext("2d");
-      b.scale(dpr, dpr);
-      b.fillStyle = "#000";
-      b.fillRect(0, 0, width, height);
-
-      // Едва заметные звёзды не отвлекают от слов.
-      const rng = seeded(73);
-      const count = Math.round(clamp(width * height / 6500, 35, 150));
-      for (let i = 0; i < count; i++) {
-        const x = rng() * width;
-        const y = rng() * height;
-        const r = .35 + rng() * .65;
-        b.fillStyle = `rgba(255, 190, 210, ${.08 + rng() * .20})`;
-        b.beginPath();
-        b.arc(x, y, r, 0, TAU);
-        b.fill();
-      }
-
-      const pad = Math.max(40, unit * 5);
-      haloSize = { w: 32 * unit + pad * 2, h: heartHeight * unit + pad * 2 };
-      // Мягкому фону не нужна максимальная плотность пикселей.
-      const hd = Math.min(dpr, 1.5);
-      halo.width = Math.ceil(haloSize.w * hd);
-      halo.height = Math.ceil(haloSize.h * hd);
-      const h = halo.getContext("2d");
-      h.scale(hd, hd);
-      const ox = haloSize.w / 2;
-      const oy = haloSize.h / 2;
-
-      const ambient = h.createRadialGradient(ox, oy, 0, ox, oy, haloSize.w / 2);
-      ambient.addColorStop(0, "rgba(255, 20, 75, .13)");
-      ambient.addColorStop(.65, "rgba(200, 0, 55, .055)");
-      ambient.addColorStop(1, "rgba(0, 0, 0, 0)");
-      h.fillStyle = ambient;
-      h.fillRect(0, 0, haloSize.w, haloSize.h);
-
-      h.save();
-      h.shadowColor = "rgba(255, 25, 90, .65)";
-      h.shadowBlur = Math.min(60, unit * 2.5) * hd;
-      traceHeart(h, unit, ox, oy);
-      const fill = h.createRadialGradient(ox - unit * 4, oy - unit * 5, 0, ox, oy, unit * 19);
-      fill.addColorStop(0, "rgba(100, 0, 32, .32)");
-      fill.addColorStop(1, "rgba(65, 0, 22, .22)");
-      h.fillStyle = fill;
-      h.fill();
-      h.restore();
-
-      h.save();
-      traceHeart(h, unit * 1.012, ox, oy);
-      h.strokeStyle = "rgba(255, 90, 135, .30)";
-      h.lineWidth = .8;
-      h.shadowColor = "rgba(255, 35, 100, .8)";
-      h.shadowBlur = 8 * hd;
-      h.stroke();
-      h.restore();
-    }
-
-    function resize(force = false) {
-      const w = Math.max(1, window.innerWidth);
-      const h = Math.max(1, window.innerHeight);
-      const d = Math.min(window.devicePixelRatio || 1, 3);
+    function readInsets() {
       const cs = getComputedStyle(safeArea);
-      const nextInsets = {
+      return {
         top: parseFloat(cs.paddingTop) || 0,
         right: parseFloat(cs.paddingRight) || 0,
         bottom: parseFloat(cs.paddingBottom) || 0,
         left: parseFloat(cs.paddingLeft) || 0
       };
-      const safeChanged = Object.keys(nextInsets).some(k => nextInsets[k] !== insets[k]);
-      if (!force && w === width && h === height && d === dpr && !safeChanged) return;
+    }
 
-      const initial = particles.length === 0;
-      width = w;
-      height = h;
-      dpr = d;
-      insets = nextInsets;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+    // Сердце: полуширина 1, верх и низ классического контура после центрирования
+    const HEART_W = 2.0, HEART_TOP = 0.904, HEART_BOTTOM = -0.904;
 
+    function computeLayout() {
       const aw = Math.max(80, width - insets.left - insets.right);
       const ah = Math.max(80, height - insets.top - insets.bottom);
-      const verticalReserve = height < 480 ? 30 : 48;
-      unit = Math.max(.5, Math.min(
-        (aw - (aw < 500 ? 20 : 56)) / 32,
-        (ah - verticalReserve * 2) / heartHeight,
-        36
-      ));
-      cx = insets.left + aw / 2;
-      cy = insets.top + ah / 2 - (height > width ? Math.min(12, height * .012) : 0);
-
-      const category = (width > 700 && height > 500 ? "desktop:" : "mobile:") +
-        Math.round(unit * 2);
-      if (initial || category !== layoutKey || force) {
-        const layout = buildLayout();
-        // Если набор строк не изменился, сохраняем текущее движение.
-        const same = layout.length === particles.length && layout.every((p, i) =>
-          p.index === particles[i].index &&
-          Math.abs(p.x - particles[i].hx) < .001 &&
-          Math.abs(p.y - particles[i].hy) < .001 &&
-          Math.abs(p.font - particles[i].font) < .001
-        );
-        if (!same) {
-          const wasAssembled = mode === "assembled";
-          createParticles(layout, initial);
-          if (!initial && !wasAssembled && mode !== "dragging") mode = "returning";
-          if (!initial && mode === "dragging") {
-            // Следующее движение продолжается с текущих позиций.
-            for (const p of particles) { p.vx = 0; p.vy = 0; }
-          }
-        }
-        layoutKey = category;
-      }
-      for (const old of sprites) {
-        old.plain.width = old.plain.height = 0;
-        old.glow.width = old.glow.height = 0;
-      }
-      assignScatterField();
-      if (particles.length) {
-        for (const p of particles) {
-          if (!Number.isFinite(p.tx) || !Number.isFinite(p.ty)) {
-            p.tx = p.x;
-            p.ty = p.y;
-          }
-        }
-      }
-      createSprites();
-      createBackground();
-      invalidateCache();
-      render();
+      const portrait = height >= width;
+      const captionSize = clamp(Math.min(aw, ah) * (portrait ? 0.088 : 0.07), 24, 52);
+      const captionBlock = captionSize * 1.75;
+      // В альбомной ориентации подсказка стоит над подписью и не должна закрывать сердце
+      const bottomReserve = captionBlock + (portrait ? 26 : 16 + 42);
+      const topReserve = portrait ? 18 : 14;
+      const availH = ah - bottomReserve - topReserve;
+      const unit = Math.max(20, Math.min((aw * 0.90) / HEART_W, availH / (HEART_TOP - HEART_BOTTOM), 330));
+      const cx = insets.left + aw / 2;
+      const top = insets.top + topReserve;
+      const cy = top + availH / 2 + ((HEART_TOP + HEART_BOTTOM) / 2) * unit;
+      const captionBottom = insets.bottom + (portrait ? 22 : 12);
+      layout = { cx, cy, unit, captionSize, captionBottom, aw, ah, portrait,
+        focal: 4.6 * unit };
+      captionEl.style.fontSize = captionSize + "px";
+      captionEl.style.bottom = "calc(" + captionBottom + "px + env(safe-area-inset-bottom, 0px))";
+      // Подсказка — над подписью
+      hint.style.bottom = "calc(" + (captionBottom + captionBlock + 10) + "px + env(safe-area-inset-bottom, 0px))";
+      focusEl.style.top = (cy - 0.05 * unit) + "px";
+      focusEl.style.fontSize = Math.round(clamp(unit * 0.2, 26, 64)) + "px";
     }
 
-    function rotate(x, y, a) {
-      const c = Math.cos(a), s = Math.sin(a);
-      return [x * c - y * s, x * s + y * c];
+    // ---------- Объём сердца ----------
+    // Контур x = 16 sin³t, y = 13 cos t − 5 cos 2t − 2 cos 3t − cos 4t.
+    // x вправо, y вверх, z к зрителю. Полуширина нормирована к 1.
+    const OUT_N = 720;
+    const outlineX = new Float32Array(OUT_N);
+    const outlineY = new Float32Array(OUT_N);
+    let outlineMinY = Infinity, outlineMaxY = -Infinity;
+    for (let i = 0; i < OUT_N; i++) {
+      const t = i / OUT_N * TAU;
+      const st = Math.sin(t);
+      outlineX[i] = 16 * st * st * st;
+      outlineY[i] = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+      outlineMinY = Math.min(outlineMinY, outlineY[i]);
+      outlineMaxY = Math.max(outlineMaxY, outlineY[i]);
+    }
+    const OUTLINE_CY = (outlineMinY + outlineMaxY) / 2;
+    const DEPTH = 0.40; // глубина ≈ 40% полуширины
+
+    function insideOutline(px, py) {
+      let inside = false;
+      for (let i = 0, j = OUT_N - 1; i < OUT_N; j = i++) {
+        const yi = outlineY[i], yj = outlineY[j];
+        if ((yi > py) !== (yj > py)) {
+          const xint = (outlineX[j] - outlineX[i]) * (py - yi) / (yj - yi) + outlineX[i];
+          if (px < xint) inside = !inside;
+        }
+      }
+      return inside;
     }
 
-    function beginGesture(type, id, x, y, time) {
-      if (gesture) return;
-      gesture = { type, id, x, y, startX: x, startY: y, time, speed: 0 };
-      mode = "dragging";
-      canvas.classList.add("dragging");
-      // Захват сохраняет текущие координаты, даже посреди сборки.
+    // Расстояние от центра габарита до контура вдоль луча
+    function rayRadius(ang) {
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      let best = Infinity;
+      for (let i = 0; i < OUT_N; i++) {
+        const j = (i + 1) % OUT_N;
+        const x1 = outlineX[i], y1 = outlineY[i] - OUTLINE_CY;
+        const x2 = outlineX[j], y2 = outlineY[j] - OUTLINE_CY;
+        const ex = x2 - x1, ey = y2 - y1;
+        const den = dx * ey - dy * ex;
+        if (Math.abs(den) < 1e-12) continue;
+        const tt = (x1 * ey - y1 * ex) / den;
+        const u = (x1 * dy - y1 * dx) / den;
+        if (tt > 0 && u >= 0 && u <= 1 && tt < best) best = tt;
+      }
+      return best;
+    }
+
+    // ---------- Атлас слов ----------
+    let atlas = null; // canvas
+    let glyphs = [];  // для каждой фразы: u0, v0, u1, v1, ширина и высота в долях кегля
+    const ATLAS_FONT = 128;
+    let atlasLimit = 4096;
+
+    function buildAtlas() {
+      const pad = 28;
+      const c = document.createElement("canvas");
+      const g = c.getContext("2d");
+      const metrics = PHRASES.map((p, i) => {
+        g.font = fontFor(i, ATLAS_FONT);
+        if ("direction" in g) g.direction = isRTL(i) ? "rtl" : "ltr";
+        const m = g.measureText(displayText(i));
+        const left = m.actualBoundingBoxLeft || 0;
+        const right = m.actualBoundingBoxRight || m.width;
+        const asc = m.actualBoundingBoxAscent || ATLAS_FONT * .8;
+        const desc = m.actualBoundingBoxDescent || ATLAS_FONT * .25;
+        return { w: Math.ceil(left + right), h: Math.ceil(asc + desc), left, asc, adv: m.width };
+      });
+      const atlasW = atlasLimit;
+      let x = 0, y = 0, rowH = 0;
+      const places = [];
+      for (const m of metrics) {
+        const w = m.w + pad * 2, h = m.h + pad * 2;
+        if (x + w > atlasW) { x = 0; y += rowH; rowH = 0; }
+        places.push({ x, y, w, h });
+        x += w;
+        rowH = Math.max(rowH, h);
+      }
+      const atlasH = Math.pow(2, Math.ceil(Math.log2(y + rowH)));
+      c.width = atlasW;
+      c.height = atlasH;
+      g.clearRect(0, 0, atlasW, atlasH);
+      glyphs = PHRASES.map((p, i) => {
+        const m = metrics[i], pl = places[i];
+        g.font = fontFor(i, ATLAS_FONT);
+        if ("direction" in g) g.direction = isRTL(i) ? "rtl" : "ltr";
+        g.textAlign = "left";
+        g.textBaseline = "alphabetic";
+        // Рисуем слово так, чтобы его чернила начинались в pad от края ячейки.
+        const tx = pl.x + pad + m.left;
+        const ty = pl.y + pad + m.asc;
+        // Мягкое свечение вокруг букв
+        // Лёгкое свечение, чтобы буквы оставались чёткими
+        g.shadowColor = "rgba(255, 140, 165, 0.55)";
+        g.shadowBlur = 4;
+        g.fillStyle = "#ffffff";
+        g.fillText(displayText(i), tx, ty);
+        g.shadowBlur = 0;
+        g.fillText(displayText(i), tx, ty);
+        return {
+          u0: pl.x / atlasW, v0: pl.y / atlasH,
+          u1: (pl.x + pl.w) / atlasW, v1: (pl.y + pl.h) / atlasH,
+          w: pl.w / ATLAS_FONT, h: pl.h / ATLAS_FONT,
+          inkW: m.w / ATLAS_FONT
+        };
+      });
+      atlas = c;
+    }
+
+    // ---------- Частицы ----------
+    let particles = [];
+    let targetCount = 0;
+
+    function chooseCount() {
+      const area = width * height;
+      const mobile = Math.min(width, height) < 600;
+      let n = mobile ? 2600 : 3800;
+      if (area < 200000) n = 1800;
+      return n;
+    }
+
+    function buildParticles(count) {
+      const rng = seeded(2026);
+      const list = [];
+      const counts = PHRASES.map(() => 0);
+      // Кегль слова в единицах сердца (полуширина = 1)
+      const baseSize = 0.0255;
+      const rowStep = 0.030; // строки, как в ролике
+      const yTop = (outlineMaxY - OUTLINE_CY) / 16;
+      const yBot = (outlineMinY - OUTLINE_CY) / 16;
+      const rows = [];
+      for (let y = yBot + rowStep * 0.45; y < yTop - rowStep * 0.2; y += rowStep) rows.push(y);
+
+      function pickPhrase() {
+        let pi = Math.floor(rng() * PHRASES.length);
+        if (rng() < 0.6) {
+          const pj = Math.floor(rng() * PHRASES.length);
+          if (counts[pj] < counts[pi]) pi = pj;
+        }
+        counts[pi]++;
+        return pi;
+      }
+
+      function pushWord(x, y, z, pi, size) {
+        const sa = rng() * TAU, se = Math.acos(rng() * 2 - 1);
+        const sr = 2.0 + rng() * 2.8;
+        list.push({
+          x, y, z, pi, size,
+          sx: Math.sin(se) * Math.cos(sa) * sr * 1.35,
+          sy: Math.cos(se) * sr * 1.15 + (rng() - .5) * 1.2,
+          sz: Math.sin(se) * Math.sin(sa) * sr * 0.8,
+          delay: rng(),
+          tint: rng(),
+          flick: rng() * TAU,
+          drift: rng() * TAU
+        });
+      }
+
+      // Несколько слоёв по глубине, слова стоят строками
+      const layers = 8;
+      for (let layer = 0; layer < layers; layer++) {
+        for (const y of rows) {
+          const py = y * 16 + OUTLINE_CY;
+          // Пересечения строки с контуром: на уровне выемки их четыре
+          const hits = [];
+          for (let i = 0; i < OUT_N; i++) {
+            const j = (i + 1) % OUT_N;
+            const y1 = outlineY[i], y2 = outlineY[j];
+            if ((y1 > py) !== (y2 > py)) {
+              hits.push((outlineX[j] - outlineX[i]) * (py - y1) / (y2 - y1) + outlineX[i]);
+            }
+          }
+          hits.sort((a, b) => a - b);
+          for (let h = 0; h + 1 < hits.length; h += 2) {
+            let x = hits[h] / 16 + 0.008;
+            const xEnd = hits[h + 1] / 16 - 0.008;
+            x += layer * 0.04;
+            while (x < xEnd) {
+              const pi = pickPhrase();
+              const size = baseSize * (0.86 + rng() * 0.28);
+              const gw = glyphs[pi].inkW * size;
+              if (x + gw > xEnd + 0.025) break;
+              const cxw = x + gw / 2;
+              const vx = cxw * 16, vy = y * 16;
+              const rr = Math.hypot(vx, vy);
+              const R = rayRadius(Math.atan2(vy, vx));
+              const k = R > 0 ? Math.min(1, rr / R) : 0;
+              const zmax = DEPTH * Math.sqrt(Math.max(0, 1 - k * k));
+              const z = ((layer + 0.5) / layers * 2 - 1) * zmax * (0.75 + rng() * 0.25);
+              pushWord(cxw, y + (rng() - 0.5) * rowStep * 0.22, z, pi, size);
+              x += gw + 0.010 + rng() * 0.016;
+            }
+          }
+        }
+      }
+      // Если слов меньше цели, оставляем как есть: плотность задают строки
+      particles = list;
+      void count;
+    }
+
+
+    // ---------- Крупные фразы внутри сердца ----------
+    let bigAtlas = null;
+    let bigGlyphs = [];
+    let bigFont = 256;
+    let insideWords = [];
+    let bigTex = null;
+    let insideProg = null;
+
+    function buildBigAtlas() {
+      const pad = 36;
+      const c = document.createElement("canvas");
+      const g = c.getContext("2d");
+      const metrics = PHRASES.map((p, i) => {
+        g.font = fontFor(i, bigFont);
+        if ("direction" in g) g.direction = isRTL(i) ? "rtl" : "ltr";
+        const m = g.measureText(displayText(i));
+        const left = m.actualBoundingBoxLeft || 0;
+        const right = m.actualBoundingBoxRight || m.width;
+        const asc = m.actualBoundingBoxAscent || bigFont * .8;
+        const desc = m.actualBoundingBoxDescent || bigFont * .25;
+        return { w: Math.ceil(left + right), h: Math.ceil(asc + desc), left, asc };
+      });
+      const atlasW = atlasLimit;
+      let x = 0, y = 0, rowH = 0;
+      const places = [];
+      for (const m of metrics) {
+        const w = m.w + pad * 2, h = m.h + pad * 2;
+        if (x + w > atlasW) { x = 0; y += rowH; rowH = 0; }
+        places.push({ x, y, w, h });
+        x += w;
+        rowH = Math.max(rowH, h);
+      }
+      const atlasH = Math.pow(2, Math.ceil(Math.log2(Math.max(1, y + rowH))));
+      c.width = atlasW;
+      c.height = Math.min(atlasH, atlasLimit);
+      g.clearRect(0, 0, c.width, c.height);
+      bigGlyphs = PHRASES.map((p, i) => {
+        const m = metrics[i], pl = places[i];
+        g.font = fontFor(i, bigFont);
+        if ("direction" in g) g.direction = isRTL(i) ? "rtl" : "ltr";
+        g.textAlign = "left";
+        g.textBaseline = "alphabetic";
+        const tx = pl.x + pad + m.left;
+        const ty = pl.y + pad + m.asc;
+        g.shadowColor = "rgba(255, 150, 175, 0.45)";
+        g.shadowBlur = 8;
+        g.fillStyle = "#ffffff";
+        g.fillText(displayText(i), tx, ty);
+        g.shadowBlur = 0;
+        g.fillText(displayText(i), tx, ty);
+        return {
+          u0: pl.x / c.width, v0: pl.y / c.height,
+          u1: (pl.x + pl.w) / c.width, v1: (pl.y + pl.h) / c.height,
+          w: pl.w / bigFont, h: pl.h / bigFont,
+          inkW: m.w / bigFont
+        };
+      });
+      bigAtlas = c;
+    }
+
+    function buildInsideWords() {
+      const rng = seeded(77);
+      const list = [];
+      // Дальний слой: больше фраз, по всей ширине, они бледнее
+      const backCols = [-0.82, -0.28, 0.28, 0.82];
+      const backRows = 12;
+      for (let row = 0; row < backRows; row++) {
+        for (let col = 0; col < backCols.length; col++) {
+          list.push({
+            sx: backCols[col] + (rng() - 0.5) * 0.12,
+            sy: -1.08 + (row + 0.5) * (2.15 / backRows) + (col % 2) * 0.04 + (rng() - 0.5) * 0.03,
+            depth: 2.35 + rng() * 0.85,
+            pi: Math.floor(rng() * PHRASES.length),
+            phase: rng() * TAU,
+            vx: (rng() < 0.5 ? -1 : 1) * (0.025 + rng() * 0.03),
+            vz: 0.03 + rng() * 0.03,
+            tint: rng(),
+            near: 0
+          });
+        }
+      }
+      // Средний слой: три колонки по ширине
+      const midCols = [-0.74, 0.0, 0.74];
+      const midRows = 8;
+      for (let row = 0; row < midRows; row++) {
+        for (let col = 0; col < midCols.length; col++) {
+          list.push({
+            sx: midCols[col] + (rng() - 0.5) * 0.10,
+            sy: -1.02 + (row + 0.5) * (2.05 / midRows) + (col === 1 ? 0.10 : 0) + (rng() - 0.5) * 0.03,
+            depth: 1.55 + rng() * 0.7,
+            pi: Math.floor(rng() * PHRASES.length),
+            phase: rng() * TAU,
+            vx: (rng() < 0.5 ? -1 : 1) * (0.03 + rng() * 0.03),
+            vz: 0.035 + rng() * 0.03,
+            tint: rng(),
+            near: 0
+          });
+        }
+      }
+      // Ближний слой: только по бокам, чтобы не закрывать центральную фразу
+      const nearRows = 6;
+      for (let row = 0; row < nearRows; row++) {
+        for (const side of [-1, 1]) {
+          list.push({
+            sx: side * (0.62 + rng() * 0.16),
+            sy: -0.95 + (row + 0.5) * (1.85 / nearRows) + (side > 0 ? 0.12 : 0) + (rng() - 0.5) * 0.03,
+            depth: 0.95 + rng() * 0.45,
+            pi: Math.floor(rng() * PHRASES.length),
+            phase: rng() * TAU,
+            vx: (rng() < 0.5 ? -1 : 1) * (0.02 + rng() * 0.025),
+            vz: 0.03 + rng() * 0.025,
+            tint: rng(),
+            near: 1
+          });
+        }
+      }
+      insideWords = list;
+    }
+
+    const INSIDE_VS = [
+      "precision highp float;",
+      "attribute vec2 aCorner;",
+      "attribute vec3 aPos;",
+      "attribute vec4 aUV;",
+      "attribute vec4 aMisc;",
+      "attribute vec2 aGlyph;",
+      "uniform vec3 uCam;",
+      "uniform vec2 uCenter, uViewport;",
+      "uniform float uFocal, uUnit, uInside;",
+      "varying vec2 vUV;",
+      "varying vec4 vColor;",
+      "void main() {",
+      "  vec3 v = aPos - uCam;",
+      "  float depth = -v.z;",
+      "  float persp = uFocal / max(depth, 0.08);",
+      "  vec2 screen = uCenter + vec2(v.x, -v.y) * persp * uUnit;",
+      "  float size = aMisc.x * persp * uUnit;",
+      "  vec2 sp = screen + aCorner * vec2(aGlyph.x, aGlyph.y) * size;",
+      "  vec2 clip = vec2(sp.x / uViewport.x * 2.0 - 1.0, 1.0 - sp.y / uViewport.y * 2.0);",
+      "  gl_Position = vec4(clip, 0.0, 1.0);",
+      "  vUV = mix(aUV.xy, aUV.zw, vec2(aCorner.x + 0.5, aCorner.y + 0.5));",
+      "  float nearFade = smoothstep(0.18, 0.55, depth) * (1.0 - smoothstep(3.4, 4.6, depth));",
+      "  float dz = clamp((aPos.z + 2.5) / 2.6, 0.0, 1.0);",
+      "  vec3 crimson = vec3(0.95, 0.28, 0.40);",
+      "  vec3 pink = vec3(1.0, 0.62, 0.70);",
+      "  vec3 white = vec3(1.0, 0.90, 0.90);",
+      "  vec3 col = aMisc.w < 0.55 ? crimson : (aMisc.w < 0.88 ? pink : white);",
+      "  col *= mix(0.72, 1.15, dz);",
+      "  float alpha = mix(0.72, 1.0, dz) * nearFade;",
+      "  alpha *= aMisc.z;",
+      "  alpha *= smoothstep(0.28, 0.78, uInside);",
+      "  vColor = vec4(col, alpha);",
+      "}"
+    ].join("\n");
+
+    // ---------- Рендерер WebGL ----------
+    const VS = [
+      "precision highp float;",
+      "attribute vec2 aCorner;",
+      "attribute vec3 aPos;",
+      "attribute vec3 aScatter;",
+      "attribute vec4 aUV;",
+      "attribute vec4 aMisc;", // кегль, задержка, номер? нет: оттенок, фаза
+      "attribute vec2 aGlyph;", // ширина, высота глифа в долях кегля
+      "uniform float uAngle, uScatter, uIntro, uTime, uPulse;",
+      "uniform vec3 uCam;", // смещение камеры x, y, расстояние
+      "uniform vec2 uCenter, uViewport;",
+      "uniform float uFocal, uUnit, uDpr, uInside, uReduced;",
+      "uniform vec4 uBig;",
+      "uniform float uBreak;",
+      "uniform float uBreakAlpha;",
+      "varying vec2 vUV;",
+      "varying vec4 vColor;",
+      "void main() {",
+      "  float c = cos(uAngle), s = sin(uAngle);",
+      "  vec3 p = aPos * uPulse;",
+      "  vec3 r = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);",
+      // Сборка в начале: слова летят из разбросанных позиций
+      "  float t = clamp((uIntro - aMisc.y * 0.45) / 0.55, 0.0, 1.0);",
+      "  t = 1.0 - pow(1.0 - t, 3.0);",
+      "  vec3 sc = aScatter;",
+      "  sc.xz = vec2(sc.x * c + sc.z * s, -sc.x * s + sc.z * c);",
+      "  vec3 initialPos = vec3(uBig.xy + aPos.xy * uBig.zw, 0.0);",
+      "  float spread = uBreak * (1.0 - t);",
+      "  vec2 outward = aPos.xy / max(length(aPos.xy), 0.15);",
+      "  initialPos.xy += outward * spread * (0.015 + 0.035 * aMisc.y) * (1.0 - uReduced);",
+      "  vec3 pos = mix(initialPos, r, t);",
+      // Разлёт при свайпе
+      "  float sd = clamp(uScatter * (1.25 - aMisc.y * 0.25), 0.0, 1.0);",
+      "  sd = sd * sd * (3.0 - 2.0 * sd);",
+      "  pos = mix(pos, sc * (0.8 + 0.2 * aMisc.y), sd);",
+      // Лёгкое покачивание разлетевшихся слов
+      "  float loose = max(1.0 - t, sd) * (1.0 - uReduced);",
+      "  pos += loose * 0.08 * vec3(sin(uTime * 0.7 + aMisc.z), cos(uTime * 0.6 + aMisc.z * 1.7), sin(uTime * 0.5 + aMisc.w));",
+      "  vec3 v = pos - uCam;",
+      "  float depth = -v.z;", // расстояние от камеры вперёд
+      "  float persp = uFocal / max(depth, 0.05);",
+      "  vec2 screen = uCenter + vec2(v.x, -v.y) * persp * uUnit;",
+      "  float size = aMisc.x * persp * uUnit;",
+      "  vec2 corner = aCorner * vec2(aGlyph.x, aGlyph.y) * size;",
+      "  vec2 sp = screen + corner;",
+      "  vec2 clip = vec2(sp.x / uViewport.x * 2.0 - 1.0, 1.0 - sp.y / uViewport.y * 2.0);",
+      "  gl_Position = vec4(clip, 0.0, 1.0);",
+      "  vUV = mix(aUV.xy, aUV.zw, vec2(aCorner.x + 0.5, aCorner.y + 0.5));",
+      // Глубина: ближние слова светлее, дальние темнее
+      "  float dz = clamp((r.z + 0.42) / 0.84, 0.0, 1.0);",
+      "  float bright = mix(0.72, 1.15, dz);",
+      // 60% малиновых, 30% розовых, 10% почти белых
+      "  vec3 crimson = vec3(0.78, 0.05, 0.16);",
+      "  vec3 pink = vec3(0.96, 0.36, 0.48);",
+      "  vec3 white = vec3(1.0, 0.88, 0.88);",
+      "  vec3 col = aMisc.w < 0.60 ? crimson : (aMisc.w < 0.90 ? pink : white);",
+      "  col *= bright;",
+      "  col = mix(col, col * vec3(0.82, 0.62, 0.68), (1.0 - dz) * 0.35);",
+      "  float alpha = mix(0.62, 0.94, dz);",
+      // Внутри сердца слова становятся крупнее и прозрачнее, как в пролёте
+      "  alpha *= 1.0 - smoothstep(0.25, 0.72, uInside);",
+      // Слова за камерой и слишком близко к ней гаснут
+      "  alpha *= smoothstep(0.12, 0.55, depth);",
+      "  alpha *= uBreakAlpha;",
+      "  vColor = vec4(col, alpha);",
+      "}"
+    ].join("\n");
+
+    const FS = [
+      "precision mediump float;",
+      "uniform sampler2D uAtlas;",
+      "varying vec2 vUV;",
+      "varying vec4 vColor;",
+      "void main() {",
+      "  float a = texture2D(uAtlas, vUV).a;",
+      "  gl_FragColor = vec4(vColor.rgb * a * vColor.a, a * vColor.a);",
+      "}"
+    ].join("\n");
+
+    const BG_VS = [
+      "attribute vec2 aP;",
+      "varying vec2 vP;",
+      "void main() { vP = aP; gl_Position = vec4(aP, 0.0, 1.0); }"
+    ].join("\n");
+
+    const BG_FS = [
+      "precision mediump float;",
+      "varying vec2 vP;",
+      "uniform vec2 uViewport, uGlowCenter;",
+      "uniform float uGlow, uTime, uDpr;",
+      "float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
+      "void main() {",
+      "  vec2 px = (vP * 0.5 + 0.5) * uViewport;",
+      "  px.y = uViewport.y - px.y;",
+      "  vec2 d = (px - uGlowCenter) / vec2(uViewport.x * 0.62, uViewport.y * 0.46);",
+      "  float r = length(d);",
+      "  vec3 edge = vec3(0.16, 0.0, 0.045);",
+      "  vec3 mid = vec3(0.58, 0.02, 0.20);",
+      "  vec3 core = vec3(0.96, 0.18, 0.44);",
+      "  vec3 col = mix(core, mid, smoothstep(0.0, 0.55, r));",
+      "  col = mix(col, edge, smoothstep(0.45, 1.25, r));",
+      "  col *= 0.82 + 0.18 * uGlow;",
+      // Мелкие искорки на фоне
+      "  vec2 cell = floor(px / (3.0 * uDpr));",
+      "  float h = hash(cell);",
+      "  float star = step(0.9965, h) * (0.35 + 0.65 * hash(cell + 7.0));",
+      "  col += star * vec3(1.0, 0.75, 0.82) * 0.55;",
+      "  gl_FragColor = vec4(col, 1.0);",
+      "}"
+    ].join("\n");
+
+    let gl = null;
+    let useGL = false;
+    let prog = null, bgProg = null, atlasTex = null;
+    let buffers = {};
+    let contextLost = false;
+
+    function compile(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    }
+    function program(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      return p;
+    }
+
+    function initGL() {
+      try {
+        gl = canvas.getContext("webgl", { alpha: false, antialias: false, depth: false, premultipliedAlpha: true, preserveDrawingBuffer: false })
+          || canvas.getContext("experimental-webgl", { alpha: false });
+      } catch (e) { gl = null; }
+      if (!gl) return false;
+      try {
+        setupGL();
+      } catch (e) {
+        gl = null;
+        return false;
+      }
+      return true;
+    }
+
+    function setupGL() {
+      prog = program(VS, FS);
+      bgProg = program(BG_VS, BG_FS);
+      buffers.quad = gl.createBuffer();
+      buffers.data = gl.createBuffer();
+      buffers.bg = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.bg);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      atlasTex = gl.createTexture();
+      uploadAtlas();
+      uploadParticles();
+      insideProg = program(INSIDE_VS, FS);
+      buffers.inside = gl.createBuffer();
+      bigTex = gl.createTexture();
+      uploadBigAtlas();
+    }
+
+
+    function uploadBigAtlas() {
+      if (!bigAtlas) return;
+      gl.bindTexture(gl.TEXTURE_2D, bigTex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bigAtlas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+
+    function driftedInside(p) {
+      const cam = cameraState();
+      const k = dpr * resScale;
+      // Координаты в долях экрана, чтобы фразы оставались в кадре на разной глубине
+      let sx = p.sx + clock * p.vx;
+      sx = ((sx + 1.25) % 2.5 + 2.5) % 2.5 - 1.25;
+      let sy = p.sy + Math.sin(clock * 0.22 + p.phase) * 0.03;
+      const d0 = 0.85, d1 = 3.3;
+      let depth = p.depth - clock * p.vz;
+      depth = ((depth - d0) % (d1 - d0) + (d1 - d0)) % (d1 - d0) + d0;
+      const persp = 4.6 / depth;
+      const unitPx = layout.unit * k;
+      const x = cam.x + (sx * canvas.width * 0.5) / (persp * unitPx);
+      const y = cam.y - (sy * canvas.height * 0.5) / (persp * unitPx);
+      const z = cam.z - depth;
+      const close = (d1 - depth) / (d1 - d0);
+      const targetCss = 16 + close * 22;
+      const maxFrac = p.near ? 0.36 : 0.34;
+      const fit = Math.min(1, maxFrac / Math.max(0.2, bigGlyphs[p.pi].inkW * targetCss / Math.max(1, width)));
+      const size = targetCss * fit / (persp * layout.unit);
+      const halfW = (bigGlyphs[p.pi].inkW * targetCss * fit) / Math.max(1, width);
+      const edgeX = 1 - Math.min(1, Math.max(0, (Math.abs(sx) + halfW - 0.98) / 0.16));
+      const edgeD = Math.min(1, (depth - d0) / 0.28) * Math.min(1, (d1 - depth) / 0.4);
+      // Внизу, где стоит подпись, фразы гаснут
+      const bottomFade = 1 - Math.min(1, Math.max(0, (sy - 0.58) / 0.22));
+      // Ближние фразы не заходят на центральную
+      let centreFade = 1;
+      if (p.near) {
+        const clear = Math.abs(sx) - halfW;
+        centreFade = Math.min(1, Math.max(0, (clear - 0.18) / 0.16));
+        if (Math.abs(sy) < 0.22) centreFade *= Math.min(1, Math.max(0, (clear - 0.28) / 0.14));
+      }
+      const backDim = depth > 2.3 ? 0.62 : 1;
+      return { x, y, z, size, fade: Math.max(0, edgeX) * Math.max(0, edgeD) * bottomFade * centreFade * backDim, depth };
+    }
+
+    function uploadInside() {
+      const cam = cameraState();
+      const drawn = insideWords.map(p => {
+        const d = driftedInside(p);
+        return { p, x: d.x, y: d.y, z: d.z, size: d.size, fade: d.fade, depth: d.depth };
+      });
+      // Сзади вперёд: большее расстояние дальше
+      drawn.sort((a, b) => b.depth - a.depth);
+      const arr = new Float32Array(drawn.length * 6 * 15);
+      const corners = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [0.5, 0.5]];
+      let o = 0;
+      for (const it of drawn) {
+        const p = it.p;
+        const g = bigGlyphs[p.pi];
+        // Гасим у краёв переноса, чтобы слова не прыгали
+        const fade = it.fade;
+        for (const c of corners) {
+          arr[o++] = c[0]; arr[o++] = c[1];
+          arr[o++] = it.x; arr[o++] = it.y; arr[o++] = it.z;
+          arr[o++] = g.u0; arr[o++] = g.v0; arr[o++] = g.u1; arr[o++] = g.v1;
+          arr[o++] = it.size; arr[o++] = p.phase; arr[o++] = fade; arr[o++] = p.tint;
+          arr[o++] = g.w; arr[o++] = g.h;
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.inside);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.DYNAMIC_DRAW);
+      insideCount = drawn.length * 6;
+      void cam;
+    }
+    let insideCount = 0;
+
+    function uploadAtlas() {
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+
+    // 18 чисел на вершину, 6 вершин на слово
+    const STRIDE = 18;
+    let sortClock = -1;
+    let sortedAngle = 999;
+    // Сортировка сзади вперёд несколько раз в секунду
+    function sortParticles(force) {
+      if (!force && Math.abs(angle - sortedAngle) < 0.01 && clock - sortClock < 0.28) return false;
+      const c = Math.cos(angle), sn = Math.sin(angle);
+      particles.sort((a, b) => {
+        const za = -a.x * sn + a.z * c;
+        const zb = -b.x * sn + b.z * c;
+        return za - zb;
+      });
+      sortedAngle = angle;
+      sortClock = clock;
+      return true;
+    }
+
+    function uploadParticles() {
+      sortParticles(true);
+      const n = particles.length;
+      const arr = new Float32Array(n * 6 * STRIDE);
+      const corners = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [0.5, 0.5]];
+      let o = 0;
       for (const p of particles) {
-        p.delay = 0;
-        p.tx = p.x;
-        p.ty = p.y;
-        p.vx = 0;
-        p.vy = 0;
-        p.vr = 0;
+        const g = glyphs[p.pi];
+        for (const c of corners) {
+          arr[o++] = c[0]; arr[o++] = c[1];
+          arr[o++] = p.x; arr[o++] = p.y; arr[o++] = p.z;
+          arr[o++] = p.sx; arr[o++] = p.sy; arr[o++] = p.sz;
+          arr[o++] = g.u0; arr[o++] = g.v0; arr[o++] = g.u1; arr[o++] = g.v1;
+          arr[o++] = p.size; arr[o++] = p.delay; arr[o++] = p.flick; arr[o++] = p.tint;
+          arr[o++] = g.w; arr[o++] = g.h;
+        }
       }
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.data);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      drawCount = Math.min(n, drawLimit) * 6;
+    }
+    let drawCount = 0;
+    let drawLimit = Infinity;
+
+    // ---------- Рендерер Canvas 2D (запасной) ----------
+    let ctx2d = null;
+    let bgCanvas = null;
+    function init2D() {
+      ctx2d = canvas.getContext("2d", { alpha: false });
+      return !!ctx2d;
+    }
+
+    // ---------- Состояние анимации ----------
+    let clock = 0;
+    let angle = 0.0;
+    let autoSpin = 0.42; // рад/с — медленное вращение
+    let intro = 0;       // 0..1 сборка в начале
+    let introDone = false;
+    let scatter = 0;     // текущий разлёт
+    let scatterTarget = 0;
+    let scatterEnergy = 0; // накопленный разлёт от свайпа
+    let glow = 0;
+    let pulse = 1;
+    let pulseClock = 0;
+    let mode = "intro"; // intro | assembled | dragging | returning
+    let gesture = null;
+    let lastTouch = -Infinity;
+    let used = false;
+    let lastInteraction = 0;
+    let frameId = 0;
+    let lastTime = 0;
+
+    // Пролёт внутрь
+    const fly = {
+      active: false,
+      t: 0,           // время внутри сценария
+      amount: 0,      // 0 — снаружи, 1 — внутри
+      manual: false
+    };
+    const FLY_IN = 2.4, FLY_HOLD = 9.0, FLY_OUT = 2.6;
+    const FLY_TOTAL = FLY_IN + FLY_HOLD + FLY_OUT;
+    const IDLE_BEFORE_FLY = 11;
+    let nextAutoFly = IDLE_BEFORE_FLY + 4.5; // первый пролёт после сборки и вращения
+
+    // Подписи
+    let captionIndex = 0;
+    let captionTimer = 0;
+    let captionShown = -1;
+    const CAPTION_PERIOD = 3.0;
+
+    function setCaption(i, immediate) {
+      if (i === captionShown) return;
+      captionShown = i;
+      const apply = () => {
+        captionPhrase.textContent = PHRASES[i][1];
+        captionLang.textContent = PHRASES[i][2];
+        captionPhrase.setAttribute("dir", isRTL(i) ? "rtl" : "ltr");
+        captionPhrase.setAttribute("lang", PHRASES[i][0]);
+        focusEl.textContent = PHRASES[i][1];
+        focusEl.setAttribute("dir", isRTL(i) ? "rtl" : "ltr");
+        captionEl.style.opacity = "1";
+      };
+      if (immediate) { apply(); return; }
+      captionEl.style.opacity = "0";
+      setTimeout(apply, 550);
+    }
+
+    // Сердцебиение: два удара и пауза
+    function heartbeat(t) {
+      const p = (t % 1.15) / 1.15;
+      const bump = (c, w) => Math.exp(-Math.pow((p - c) / w, 2));
+      return bump(0.08, 0.045) + 0.55 * bump(0.24, 0.05);
+    }
+
+    // ---------- Жесты ----------
+    function hideHint() {
       used = true;
       hint.classList.remove("visible");
       hint.classList.add("hidden");
+    }
+
+    function beginGesture(type, id, x, y, time) {
+      if (opStage !== "done" || gesture) return;
+      gesture = { type, id, x, y, startX: x, startY: y, time, startTime: time, speed: 0, moved: 0, lastTapCheck: 0 };
+      mode = "dragging";
+      canvas.classList.add("dragging");
+      scatterTarget = scatter;
+      scatterEnergy = scatter;
+      // Если идёт пролёт — плавно возвращаемся наружу
+      if (fly.active) { fly.active = false; fly.returning = true; }
+      lastInteraction = clock;
+      hideHint();
     }
 
     function moveGesture(x, y, time) {
       if (!gesture) return;
       const dx = x - gesture.x;
       const dy = y - gesture.y;
-      const distance = Math.hypot(dx, dy);
-      if (distance < .01) return;
-
+      const dist = Math.hypot(dx, dy);
+      gesture.moved += dist;
+      if (dist < 0.01) return;
       const elapsed = Math.max(8, time - gesture.time);
-      const instantSpeed = distance / elapsed; // CSS-пиксели за миллисекунду
-      gesture.speed += (instantSpeed - gesture.speed) * .55;
-      gesture.x = x;
-      gesture.y = y;
-      gesture.time = time;
+      const instant = dist / elapsed; // px/мс
+      gesture.speed += (instant - gesture.speed) * 0.55;
+      gesture.x = x; gesture.y = y; gesture.time = time;
 
-      const speed = clamp(gesture.speed, 0, 3);
-      const strength = reduced ? .4 : 1;
-      const sensitivity = clamp(390 / Math.max(320, Math.min(width, height * 1.4)), .65, 1.15);
-      const turn = (dx * .0036 + dy * .0021) * sensitivity * (reduced ? .55 : 1);
-      angle += turn;
+      const sens = clamp(390 / Math.max(320, Math.min(width, height * 1.4)), 0.65, 1.15);
+      // Горизонтальное движение вращает сердце вокруг вертикальной оси
+      angle += (dx * 0.0085 + dy * 0.0015) * sens;
 
-      // Быстрый свайп разбрасывает слова дальше, чем медленное движение.
-      const travel = distance / Math.max(180, Math.min(width, height, 600));
-      const gain = travel * (2.8 + 5.5 * Math.min(speed, 2.2));
-      const amount = 1 - Math.exp(-gain);
-
-      for (const p of particles) {
-        [p.tx, p.ty] = rotate(p.tx, p.ty, turn);
-        [p.x, p.y] = rotate(p.x, p.y, turn);
-        [p.vx, p.vy] = rotate(p.vx, p.vy, turn);
-        p.rot += turn * .4;
-
-        // Распределяем слова по экрану, чтобы они меньше перекрывали друг друга.
-        const extentX = Math.max(0, width / 2 - insets.left - insets.right - p.w * unit * .52 - 10) / unit;
-        const extentY = Math.max(0, height / 2 - insets.top - insets.bottom - p.font * unit * 2.5 - 16) / unit;
-        let dxField = p.fx * Math.min(extentX, 30);
-        let dyField = p.fy * Math.min(extentY, 34);
-        [dxField, dyField] = rotate(dxField * .92, dyField * .92, Math.sin(angle) * .12);
-
-        const home = rotate(p.hx, p.hy, angle);
-        const goalX = home[0] + (dxField - home[0]) * strength;
-        const goalY = home[1] + (dyField - home[1]) * strength;
-        p.tx += (goalX - p.tx) * amount;
-        p.ty += (goalY - p.ty) * amount;
-      }
+      // Чем быстрее свайп, тем дальше разлетаются слова
+      const speed = clamp(gesture.speed, 0, 3.5);
+      const travel = dist / Math.max(180, Math.min(width, height, 600));
+      const gain = travel * (1.6 + 4.2 * Math.min(speed, 2.5));
+      const strength = reduced ? 0.45 : 1;
+      scatterEnergy = clamp(scatterEnergy + (1 - scatterEnergy) * (1 - Math.exp(-gain)) * strength, 0, 1);
+      scatterTarget = scatterEnergy;
     }
 
-    // Равномерно назначаем каждому слову место на экране для разлёта.
-    function assignScatterField() {
-      const n = particles.length;
-      if (!n) return;
-      const rng = seeded(47);
-      const cols = Math.max(2, Math.round(Math.sqrt(n * width / height * .65)));
-      const rows = Math.ceil(n / cols);
-      const field = [];
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          field.push({
-            x: clamp((c + .5 + (rng() - .5) * .55) / cols * 2 - 1, -1, 1),
-            y: clamp((r + .5 + (rng() - .5) * .55) / rows * 2 - 1, -1, 1)
-          });
-        }
-      }
-
-      // Равномерно отбираем нужное количество ячеек.
-      while (field.length > n) {
-        const index = Math.floor(rng() * field.length);
-        field.splice(index, 1);
-      }
-
-      const ordered = particles.slice().sort((a, b) => a.hy - b.hy);
-      field.sort((a, b) => a.y - b.y);
-      const bands = Math.min(rows, Math.max(1, Math.ceil(n / cols)));
-      for (let b = 0; b < bands; b++) {
-        const from = Math.floor(b * n / bands);
-        const to = Math.floor((b + 1) * n / bands);
-        const ps = ordered.slice(from, to).sort((a, c) => a.hx - c.hx);
-        const fs = field.slice(from, to).sort((a, c) => a.x - c.x);
-        ps.forEach((p, i) => {
-          p.fx = fs[i].x;
-          p.fy = fs[i].y;
-        });
-      }
-      // Немного раздвигаем конечные точки, уменьшая наложения слов при разлёте.
-      const points = particles.map(p => ({
-        p,
-        ex: Math.max(1, Math.min(30, Math.max(0, width / 2 - insets.left - insets.right - p.w * unit * .52 - 10) / unit)) * .92,
-        ey: Math.max(1, Math.min(34, Math.max(0, height / 2 - insets.top - insets.bottom - p.font * unit * 2.5 - 16) / unit)) * .92,
-        x: 0, y: 0
-      }));
-      for (const q of points) {
-        q.x = q.p.fx * q.ex;
-        q.y = q.p.fy * q.ey;
-      }
-      for (let iteration = 0; iteration < 18; iteration++) {
-        for (let i = 0; i < points.length; i++) {
-          const a = points[i];
-          for (let j = i + 1; j < points.length; j++) {
-            const b = points[j];
-            const dx = b.x - a.x, dy = b.y - a.y;
-            const ox = (a.p.w + b.p.w) * .54 + .3 - Math.abs(dx);
-            if (ox <= 0) continue;
-            const oy = (a.p.font + b.p.font) * .9 - Math.abs(dy);
-            if (oy <= 0) continue;
-            if (oy < ox * .65) {
-              const shift = oy * .5 * (dy >= 0 ? 1 : -1);
-              a.y -= shift;
-              b.y += shift;
-            } else {
-              const shift = ox * .5 * (dx >= 0 ? 1 : -1);
-              a.x -= shift;
-              b.x += shift;
-            }
-          }
-        }
-        for (const q of points) {
-          q.x = clamp(q.x, -q.ex, q.ex);
-          q.y = clamp(q.y, -q.ey, q.ey);
-        }
-      }
-      for (const q of points) {
-        q.p.fx = q.x / q.ex;
-        q.p.fy = q.y / q.ey;
-      }
-    }
-
-    // Не даём словам выходить за края экрана и безопасную область.
-    function contain(p) {
-      const c = Math.abs(Math.cos(p.rot)), sn = Math.abs(Math.sin(p.rot));
-      const ex = Math.min(width * .45, (c * p.w + sn * p.font * 1.3) * unit / 2 + 5);
-      const ey = Math.min(height * .45, (sn * p.w + c * p.font * 1.3) * unit / 2 + 5);
-      const left = (-cx + insets.left + ex) / unit;
-      const right = (width - cx - insets.right - ex) / unit;
-      const top = (-cy + insets.top + ey) / unit;
-      const bottom = (height - cy - insets.bottom - ey) / unit;
-
-      if (p.x < left || p.x > right) {
-        const side = p.x < left ? -1 : 1;
-        if (p.vx * side > 0) {
-          // У бокового края часть движения направляется вверх или вниз.
-          if (height > width) p.vy += Math.abs(p.vx) * (p.bias >= 0 ? .55 : -.55);
-          p.vx *= -.22;
-        }
-        p.x = clamp(p.x, left, Math.max(left, right));
-      }
-      if (p.y < top || p.y > bottom) {
-        const side = p.y < top ? -1 : 1;
-        if (p.vy * side > 0) p.vy *= -.22;
-        p.y = clamp(p.y, top, Math.max(top, bottom));
-      }
-    }
-
+    let lastTapTime = -Infinity, lastTapX = 0, lastTapY = 0;
     function endGesture() {
       if (!gesture) return;
+      const g = gesture;
       gesture = null;
       canvas.classList.remove("dragging");
       mode = "returning";
-      angle = Math.atan2(Math.sin(angle), Math.cos(angle));
-      for (const p of particles) {
-        p.delay = reduced ? 0 : p.seed * .13;
-        // Возвращаем каждое слово кратчайшим поворотом.
-        p.rot = Math.atan2(Math.sin(p.rot), Math.cos(p.rot));
+      scatterTarget = 0;
+      lastInteraction = clock;
+      const dur = performance.now() - g.startTime;
+      if (g.moved < 12 && dur < 350) {
+        const now = performance.now();
+        if (now - lastTapTime < 340 && Math.hypot(g.x - lastTapX, g.y - lastTapY) < 40) {
+          lastTapTime = -Infinity;
+          toggleFly();
+        } else {
+          lastTapTime = now; lastTapX = g.x; lastTapY = g.y;
+        }
       }
     }
 
-    function heartbeat(t) {
-      const phase = t % 1.65;
-      const bump = (center, spread) => Math.exp(-(((phase - center) / spread) ** 2));
-      return bump(.18, .105) + .58 * bump(.46, .13);
+    function toggleFly() {
+      if (reduced || opStage !== "done") return;
+      if (fly.active) {
+        fly.active = false;
+        fly.returning = true;
+      } else {
+        startFly(true);
+      }
     }
 
+    function startFly(manual) {
+      fly.active = true;
+      fly.returning = false;
+      fly.manual = manual;
+      // Начинаем с текущей степени погружения
+      fly.t = fly.amount > 0.001 ? FLY_IN * fly.amount : 0;
+    }
+
+    // ---------- Обновление ----------
     function update(dt) {
-      clock += dt;
-      const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
-      const h = dt / steps;
-
-      for (let s = 0; s < steps; s++) {
-        for (const p of particles) {
-          if (mode === "dragging") {
-            // Плавно следуем за жестом, начиная с текущей позиции.
-            const oldX = p.x, oldY = p.y;
-            const follow = damp(reduced ? 18 : 17, h);
-            p.x += (p.tx - p.x) * follow;
-            p.y += (p.ty - p.y) * follow;
-            p.vx = (p.x - oldX) / h;
-            p.vy = (p.y - oldY) / h;
-            p.rot += p.vr * h;
-            p.vr *= Math.exp(-3.2 * h);
-            contain(p);
-          } else if (mode === "returning") {
-            if (p.delay > 0) {
-              p.delay -= h;
-              const friction = Math.exp(-5 * h);
-              p.x += p.vx * h;
-              p.y += p.vy * h;
-              p.vx *= friction;
-              p.vy *= friction;
-              p.rot += p.vr * h;
-              p.vr *= Math.exp(-5 * h);
-              continue;
-            }
-            const k = p.stiffness * (reduced ? 2.8 : 1);
-            const c = 2 * Math.sqrt(k);
-            p.vx += (-k * (p.x - p.hx) - c * p.vx) * h;
-            p.vy += (-k * (p.y - p.hy) - c * p.vy) * h;
-            p.x += p.vx * h;
-            p.y += p.vy * h;
-            p.vr += (-k * p.rot - c * p.vr) * h;
-            p.rot += p.vr * h;
-          }
-        }
-      }
-
-      if (mode === "returning") {
-        angle += (0 - angle) * damp(5, dt);
-        let settled = true;
-        for (const p of particles) {
-          if (p.delay > 0 ||
-              Math.abs(p.x - p.hx) * unit > .18 ||
-              Math.abs(p.y - p.hy) * unit > .18 ||
-              Math.abs(p.vx) * unit > 1.2 ||
-              Math.abs(p.vy) * unit > 1.2 ||
-              Math.abs(p.rot) > .003) {
-            settled = false;
-            break;
-          }
-        }
-        if (settled) {
-          mode = "assembled";
-          angle = 0;
-          pulseClock = 0;
-          for (const p of particles) {
-            p.x = p.hx; p.y = p.hy;
-            p.vx = p.vy = p.rot = p.vr = 0;
-          }
-        }
-      }
-
-      if (mode === "assembled") {
-        glow += (1 - glow) * damp(5, dt);
-        pulseClock += dt;
-      } else {
-        glow += (0 - glow) * damp(mode === "dragging" ? 9 : 5, dt);
-      }
-
-      if (reduced) {
-        pulse = 0;
-      } else {
-        const target = mode === "assembled" ? heartbeat(pulseClock) * glow : 0;
-        pulse += (target - pulse) * damp(mode === "assembled" ? 24 : 12, dt);
-      }
-
-      if (!used && mode === "assembled" && !hint.classList.contains("hidden")) {
-        hint.classList.add("visible");
-      }
-    }
-
-    function drawSprite(image, x, y, w, h, rotation, scale) {
-      const c = Math.cos(rotation) * scale * dpr;
-      const s = Math.sin(rotation) * scale * dpr;
-      ctx.setTransform(c, s, -s, c, x * dpr, y * dpr);
-      ctx.drawImage(image, -w / 2, -h / 2, w, h);
-    }
-
-    let assembledCache = null;
-
-    // Готовое сердце кэшируем: в состоянии покоя телефону нужно меньше отрисовок.
-    function getAssembledCache() {
-      if (assembledCache) return assembledCache;
-      const pad = 40;
-      const w = 32 * unit + pad * 2;
-      const h = heartHeight * unit + pad * 2;
-
-      const plain = document.createElement("canvas");
-      plain.width = Math.ceil(w * dpr);
-      plain.height = Math.ceil(h * dpr);
-      const g = plain.getContext("2d");
-      g.scale(dpr, dpr);
-      for (const p of particles) {
-        const sp = p.sprite;
-        g.drawImage(sp.plain,
-          w / 2 + p.hx * unit - sp.w / 2,
-          h / 2 + p.hy * unit - sp.h / 2,
-          sp.w, sp.h);
-      }
-
-      // Объединяем оба вида свечения, чтобы сократить число полноэкранных отрисовок.
-      const glowLayer = document.createElement("canvas");
-      const gd = Math.min(dpr, 1.5);
-      const gw = Math.max(w, haloSize.w), gh = Math.max(h, haloSize.h);
-      glowLayer.width = Math.ceil(gw * gd);
-      glowLayer.height = Math.ceil(gh * gd);
-      const l = glowLayer.getContext("2d");
-      l.scale(gd, gd);
-      l.globalCompositeOperation = "lighter";
-      l.globalAlpha = .72;
-      l.drawImage(halo, (gw - haloSize.w) / 2, (gh - haloSize.h) / 2, haloSize.w, haloSize.h);
-      l.globalAlpha = .36;
-      for (const p of particles) {
-        const sp = p.sprite;
-        l.drawImage(sp.glow,
-          gw / 2 + p.hx * unit - sp.w / 2,
-          gh / 2 + p.hy * unit - sp.h / 2,
-          sp.w, sp.h);
-      }
-
-      assembledCache = { plain, glow: glowLayer, w, h, gw, gh };
-      return assembledCache;
-    }
-
-    function invalidateCache() {
-      if (!assembledCache) return;
-      assembledCache.plain.width = assembledCache.plain.height = 0;
-      assembledCache.glow.width = assembledCache.glow.height = 0;
-      assembledCache = null;
-    }
-
-    function render() {
-      if (!width || !height) return;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
-      ctx.drawImage(background, 0, 0, canvas.width, canvas.height);
-
-      const scale = 1 + pulse * .032;
-
-      if (mode === "assembled") {
-        const cache = getAssembledCache();
-        if (glow > .002) {
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = Math.min(1, glow * (.90 + pulse * .35));
-          drawSprite(cache.glow, cx, cy, cache.gw, cache.gh, 0, scale);
-        }
-        ctx.globalCompositeOperation = "source-over";
-        ctx.globalAlpha = .90 + .10 * glow;
-        drawSprite(cache.plain, cx, cy, cache.w, cache.h, 0, scale);
-        ctx.globalAlpha = 1;
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (opStage !== "done") {
+        updateOpening(dt);
         return;
       }
-
-      if (glow > .002) {
-        ctx.globalAlpha = glow * (.72 + pulse * .28);
-        ctx.globalCompositeOperation = "lighter";
-        drawSprite(halo, cx, cy, haloSize.w, haloSize.h, 0, scale);
+      clock += dt;
+      if (!introDone) {
+        intro = reduced ? 1 : Math.min(1, intro + dt / 3.6);
+        if (intro >= 1) { introDone = true; if (mode === "intro") mode = "assembled"; lastInteraction = clock; nextAutoFly = clock + IDLE_BEFORE_FLY; }
       }
 
-      // Сначала мягкое свечение, затем чёткие буквы.
-      if (glow > .002) {
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = glow * (.30 + pulse * .24);
-        for (const p of particles) {
-          const sp = p.sprite;
-          drawSprite(sp.glow,
-            cx + p.x * unit * scale,
-            cy + p.y * unit * scale,
-            sp.w, sp.h, p.rot, scale);
+      // Разлёт и сборка
+      if (mode === "dragging") {
+        scatter += (scatterTarget - scatter) * damp(14, dt);
+      } else {
+        scatter += (0 - scatter) * damp(reduced ? 6 : 2.6, dt);
+        if (scatter < 0.002) {
+          scatter = 0;
+          if (mode === "returning" && introDone) mode = "assembled";
         }
       }
 
-      ctx.globalCompositeOperation = "source-over";
-      for (const p of particles) {
-        const sp = p.sprite;
-        ctx.globalAlpha = .90 + .10 * glow;
-        drawSprite(sp.plain,
-          cx + p.x * unit * scale,
-          cy + p.y * unit * scale,
-          sp.w, sp.h, p.rot, scale);
+      const assembled = introDone && mode !== "dragging" && scatter < 0.05;
+
+      // Автовращение, когда сердце собрано и его не держат
+      if (mode !== "dragging" && !reduced) {
+        const spin = autoSpin * (1 - fly.amount * 0.6);
+        angle += spin * dt * (1 - scatter);
       }
-      ctx.globalAlpha = 1;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+      // Пролёт внутрь
+      if (!reduced && introDone && !fly.active && !fly.returning && mode !== "dragging" && scatter < 0.01) {
+        if (clock >= nextAutoFly && clock - lastInteraction > 3) startFly(false);
+      }
+      if (fly.active) {
+        fly.t += dt;
+        if (fly.t < FLY_IN) fly.amount = smooth(fly.t / FLY_IN);
+        else if (fly.t < FLY_IN + FLY_HOLD) fly.amount = 1;
+        else if (fly.t < FLY_TOTAL) fly.amount = 1 - smooth((fly.t - FLY_IN - FLY_HOLD) / FLY_OUT);
+        else {
+          fly.amount = 0; fly.active = false;
+          nextAutoFly = clock + IDLE_BEFORE_FLY;
+          lastInteraction = Math.min(lastInteraction, clock);
+        }
+      } else if (fly.returning || fly.amount > 0) {
+        fly.amount += (0 - fly.amount) * damp(2.2, dt);
+        if (fly.amount < 0.003) { fly.amount = 0; fly.returning = false; nextAutoFly = clock + IDLE_BEFORE_FLY; }
+      }
+      if (reduced) fly.amount = 0;
+
+      // Свечение и пульсация после сборки
+      const glowTarget = assembled ? 1 : 0.25;
+      glow += (glowTarget - glow) * damp(3, dt);
+      pulseClock += dt;
+      const beat = assembled && !reduced ? heartbeat(pulseClock) : 0;
+      const pulseTarget = 1 + 0.035 * beat * glow + 0.012 * Math.sin(clock * 0.9) * (reduced ? 0 : 1) * glow;
+      pulse += (pulseTarget - pulse) * damp(18, dt);
+
+      // Подписи меняются каждые ~3 секунды
+      captionTimer += dt;
+      if (captionTimer >= CAPTION_PERIOD) {
+        captionTimer -= CAPTION_PERIOD;
+        captionIndex = (captionIndex + 1) % PHRASES.length;
+        setCaption(captionIndex);
+      }
+      const focusOpacity = smooth((fly.amount - 0.55) / 0.4);
+      focusEl.style.opacity = String(focusOpacity);
+
+      if (!used && introDone && clock > 1.2 && fly.amount < 0.04 && !fly.active) {
+        if (!hint.classList.contains("hidden")) hint.classList.add("visible");
+      } else if (fly.amount >= 0.04 || fly.active) {
+        hint.classList.remove("visible");
+      }
     }
 
+    // ---------- Отрисовка ----------
+    let resScale = 1; // адаптивное разрешение
+
+    function cameraState() {
+      const a = fly.amount;
+      // Камера приближается и входит внутрь сердца
+      const dist = lerp(4.6, 0.55, a);
+      const sway = a * 0.12;
+      return {
+        x: Math.sin(clock * 0.35) * sway,
+        y: Math.cos(clock * 0.27) * sway * 0.6,
+        z: dist
+      };
+    }
+
+    function renderGL() {
+      const W = canvas.width, H = canvas.height;
+      const k = dpr * resScale;
+      gl.viewport(0, 0, W, H);
+      const cam = cameraState();
+      // Фон
+      gl.disable(gl.BLEND);
+      gl.useProgram(bgProg);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.bg);
+      const ap = gl.getAttribLocation(bgProg, "aP");
+      gl.enableVertexAttribArray(ap);
+      gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 0, 0);
+      gl.uniform2f(gl.getUniformLocation(bgProg, "uViewport"), W, H);
+      gl.uniform2f(gl.getUniformLocation(bgProg, "uGlowCenter"), layout.cx * k, layout.cy * k);
+      gl.uniform1f(gl.getUniformLocation(bgProg, "uGlow"), glow + fly.amount * 0.3);
+      gl.uniform1f(gl.getUniformLocation(bgProg, "uTime"), clock);
+      gl.uniform1f(gl.getUniformLocation(bgProg, "uDpr"), k);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      // Слова: порядок сзади вперёд
+      if (sortParticles(false)) uploadParticles();
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // обычное смешивание, слова не выгорают
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.data);
+      const stride = STRIDE * 4;
+      const attrs = [["aCorner", 2, 0], ["aPos", 3, 2], ["aScatter", 3, 5], ["aUV", 4, 8], ["aMisc", 4, 12], ["aGlyph", 2, 16]];
+      for (const [name, size, off] of attrs) {
+        const loc = gl.getAttribLocation(prog, name);
+        if (loc < 0) continue;
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, off * 4);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      const U = n => gl.getUniformLocation(prog, n);
+      gl.uniform1i(U("uAtlas"), 0);
+      gl.uniform1f(U("uAngle"), angle);
+      gl.uniform1f(U("uScatter"), scatter);
+      gl.uniform1f(U("uIntro"), intro);
+      gl.uniform1f(U("uTime"), clock);
+      gl.uniform1f(U("uPulse"), pulse);
+      gl.uniform3f(U("uCam"), cam.x, cam.y, cam.z);
+      gl.uniform2f(U("uCenter"), layout.cx * k, layout.cy * k);
+      gl.uniform2f(U("uViewport"), W, H);
+      // Перспектива: фокусное расстояние подобрано так, чтобы при dist=4.6 масштаб был ~1
+      const focal = cam.z === 4.6 ? 4.6 : 4.6;
+      gl.uniform1f(U("uFocal"), focal);
+      gl.uniform1f(U("uUnit"), layout.unit * k);
+      gl.uniform1f(U("uInside"), fly.amount);
+      gl.uniform1f(U("uReduced"), reduced ? 1 : 0);
+      const bu = bigUniforms();
+      gl.uniform4f(U("uBig"), bu[0], bu[1], bu[2], bu[3]);
+      gl.uniform1f(U("uBreak"), mainBreakSpread());
+      gl.uniform1f(U("uBreakAlpha"), opStage === "break" ? smooth(opT / (BREAK_TIME * .8)) : (opStage === "done" ? 1 : 0));
+      // Единицы сердца -> пиксели: масштаб uUnit нужно учесть в позиции
+      gl.drawArrays(gl.TRIANGLES, 0, drawCount);
+
+      // Крупные фразы пролёта
+      if (fly.amount > 0.2 && insideCount >= 0 && bigGlyphs.length) {
+        uploadInside();
+        gl.useProgram(insideProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffers.inside);
+        const istride = 15 * 4;
+        const iattrs = [["aCorner", 2, 0], ["aPos", 3, 2], ["aUV", 4, 5], ["aMisc", 4, 9], ["aGlyph", 2, 13]];
+        for (const [name, size, off] of iattrs) {
+          const loc = gl.getAttribLocation(insideProg, name);
+          if (loc < 0) continue;
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, size, gl.FLOAT, false, istride, off * 4);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, bigTex);
+        const IU = n => gl.getUniformLocation(insideProg, n);
+        gl.uniform1i(IU("uAtlas"), 0);
+        gl.uniform3f(IU("uCam"), cam.x, cam.y, cam.z);
+        gl.uniform2f(IU("uCenter"), layout.cx * k, layout.cy * k);
+        gl.uniform2f(IU("uViewport"), W, H);
+        gl.uniform1f(IU("uFocal"), 4.6);
+        gl.uniform1f(IU("uUnit"), layout.unit * k);
+        gl.uniform1f(IU("uInside"), fly.amount);
+        gl.drawArrays(gl.TRIANGLES, 0, insideCount);
+      }
+    }
+
+    // В шейдере позиция умножается на persp, но не на unit. Исправим через uUnitUniform ниже.
+    // Готовые спрайты фраз для запасного Canvas 2D
+    let sprites2D = null;
+    function buildSprites2D() {
+      if (!atlas) return;
+      const colors = ["#c71033", "#ff5c80", "#ffdcdc"];
+      sprites2D = glyphs.map(g => {
+        const sx = g.u0 * atlas.width, sy = g.v0 * atlas.height;
+        const sw = Math.max(1, Math.round((g.u1 - g.u0) * atlas.width));
+        const sh = Math.max(1, Math.round((g.v1 - g.v0) * atlas.height));
+        return colors.map(col => {
+          const c = document.createElement("canvas");
+          c.width = sw; c.height = sh;
+          const x = c.getContext("2d");
+          x.drawImage(atlas, sx, sy, sw, sh, 0, 0, sw, sh);
+          x.globalCompositeOperation = "source-in";
+          x.fillStyle = col;
+          x.fillRect(0, 0, sw, sh);
+          return c;
+        });
+      });
+    }
+
+    function render2D() {
+      const k = dpr * resScale;
+      const W = canvas.width, H = canvas.height;
+      const g = ctx2d;
+      // Фон
+      const grd = g.createRadialGradient(layout.cx * k, layout.cy * k, 0, layout.cx * k, layout.cy * k, Math.max(W, H) * 0.7);
+      const boost = 0.82 + 0.18 * glow;
+      grd.addColorStop(0, "rgb(" + Math.round(219 * boost) + "," + Math.round(26 * boost) + "," + Math.round(92 * boost) + ")");
+      grd.addColorStop(0.45, "rgb(" + Math.round(128 * boost) + ",3," + Math.round(43 * boost) + ")");
+      grd.addColorStop(1, "rgb(38,0,11)");
+      g.fillStyle = grd;
+      g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = "source-over"; // обычное смешивание, центр не выгорает
+      const cam = cameraState();
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const items = [];
+      const step = particles.length > drawLimit ? Math.ceil(particles.length / drawLimit) : 1;
+      for (let i = 0; i < particles.length; i += step) {
+        const p = particles[i];
+        const px = p.x * pulse, py = p.y * pulse, pz = p.z * pulse;
+        const rx = px * c + pz * s, rz = -px * s + pz * c;
+        let sx = p.sx * c + p.sz * s, sz = -p.sx * s + p.sz * c;
+        const bu = bigUniforms();
+        const spread = mainBreakSpread();
+        const ol = Math.max(Math.hypot(p.x, p.y), .15);
+        const sp = .015 + .035 * p.delay;
+        let t = clamp((intro - p.delay * 0.45) / 0.55, 0, 1);
+        t = 1 - Math.pow(1 - t, 3);
+        const extra = spread * (1 - t) * sp * (reduced ? 0 : 1);
+        let X = lerp(bu[0] + p.x * bu[2] + p.x / ol * extra, rx, t);
+        let Y = lerp(bu[1] + p.y * bu[3] + p.y / ol * extra, py, t);
+        let Z = lerp(0, rz, t);
+        let sd = clamp(scatter * (1.25 - p.delay * 0.25), 0, 1);
+        sd = sd * sd * (3 - 2 * sd);
+        X = lerp(X, sx * (0.8 + 0.2 * p.delay), sd);
+        Y = lerp(Y, p.sy * (0.8 + 0.2 * p.delay), sd);
+        Z = lerp(Z, sz * (0.8 + 0.2 * p.delay), sd);
+        const depth = cam.z - Z;
+        if (depth < 0.12) continue;
+        const persp = 4.6 / depth;
+        const scrX = layout.cx * k + (X - cam.x) * persp * layout.unit * k;
+        const scrY = layout.cy * k - (Y - cam.y) * persp * layout.unit * k;
+        const dz = clamp((rz + 0.75) / 1.5, 0, 1);
+        let alpha = lerp(0.42, 1, dz) * smooth((depth - 0.12) / 0.43) * lerp(1, 0.62, fly.amount);
+        if (opStage === "break") alpha *= smooth(opT / (BREAK_TIME * .8));
+        else if (opStage !== "done") alpha = 0;
+        items.push({ p, scrX, scrY, size: p.size * persp * layout.unit * k, alpha, dz, depth });
+      }
+      items.sort((a, b) => b.depth - a.depth);
+      for (const it of items) {
+        const gl_ = glyphs[it.p.pi];
+        const w = gl_.w * it.size, h = gl_.h * it.size;
+        if (it.scrX + w < 0 || it.scrX - w > W || it.scrY + h < 0 || it.scrY - h > H) continue;
+        g.globalAlpha = clamp(it.alpha, 0, 1);
+        const dz = it.dz;
+        const ci = dz > 0.7 ? 2 : dz > 0.4 ? 1 : 0;
+        const spr = sprites2D && sprites2D[it.p.pi] ? sprites2D[it.p.pi][ci] : null;
+        if (spr) {
+          g.drawImage(spr, it.scrX - w / 2, it.scrY - h / 2, w, h);
+        } else {
+          g.font = fontFor(it.p.pi, it.size);
+          if ("direction" in g) g.direction = isRTL(it.p.pi) ? "rtl" : "ltr";
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillStyle = dz > 0.7 ? "#ffdcdc" : dz > 0.4 ? "#ff5c80" : "#c71033";
+          g.fillText(displayText(it.p.pi), it.scrX, it.scrY);
+        }
+      }
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+    }
+
+    // ---------- Адаптация производительности ----------
+    let fpsAccum = 0, fpsFrames = 0, slowChecks = 0;
+    function adapt(dt) {
+      if (dt > 0.2) return;
+      fpsAccum += dt; fpsFrames++;
+      if (fpsAccum < 1.5) return;
+      const fps = fpsFrames / fpsAccum;
+      fpsAccum = 0; fpsFrames = 0;
+      if (TEST && !/(?:^|[?&])adapt=1(?:&|$)/.test(location.search)) return;
+      if (fps < 40) {
+        slowChecks++;
+        // Сначала уменьшаем число слов, разрешение не ниже ~1.5x CSS
+        const minScale = Math.min(1, 1.5 / Math.max(dpr, 0.1));
+        if (drawLimit > 900) {
+          drawLimit = Math.max(900, Math.floor(Math.min(drawLimit, particles.length) * 0.8));
+          drawCount = Math.min(particles.length, drawLimit) * 6;
+        } else if (resScale > minScale) {
+          resScale = Math.max(minScale, resScale - 0.1);
+          resizeCanvas();
+        } else if (false) {
+          drawLimit = Math.max(1200, Math.floor(Math.min(drawLimit, particles.length) * 0.75));
+          drawCount = Math.min(particles.length, drawLimit) * 6;
+        }
+      }
+    }
+
+    let manualClock = false;
     function frame(now) {
-      const dt = lastTime ? Math.min(.1, Math.max(0, (now - lastTime) / 1000)) : 1 / 60;
-      lastTime = now;
-      update(dt);
-      render();
       frameId = requestAnimationFrame(frame);
-    }
-
-    function findTouch(list, id) {
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].identifier === id) return list[i];
+      if (manualClock) return;
+      if (!lastTime) lastTime = now;
+      let dt = (now - lastTime) / 1000;
+      lastTime = now;
+      dt = Math.min(dt, 0.05);
+      if (contextLost) {
+        if (opStage !== "done") updateOpening(dt);
+        return;
       }
-      return null;
+      update(dt);
+      if (opStage === "done" || opStage === "break") {
+        if (useGL) renderGL(); else render2D();
+      } else return;
+      adapt(dt);
     }
 
-    // Обрабатываем один основной палец; дополнительные касания не вызывают скачков.
+    // ---------- Размеры ----------
+    function resizeCanvas() {
+      const k = dpr * resScale;
+      canvas.width = Math.max(1, Math.round(width * k));
+      canvas.height = Math.max(1, Math.round(height * k));
+    }
+
+    function resize(force) {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      let d = Math.min(window.devicePixelRatio || 1, 3);
+      if (Math.min(w, h) < 700) d = Math.max(d, 1.5);
+      const ni = readInsets();
+      const changed = Object.keys(ni).some(key => ni[key] !== insets[key]);
+      if (!force && w === width && h === height && d === dpr && !changed) return;
+      width = w; height = h; dpr = d; insets = ni;
+      resizeCanvas();
+      computeLayout();
+      const n = chooseCount();
+      if (!particles.length || Math.abs(n - targetCount) > 0) {
+        targetCount = n;
+        if (!particles.length) buildParticles(n);
+      }
+      if (useGL && !contextLost) uploadParticles();
+      openingResize();
+    }
+
+
+    // ---------- Вступление: вопрос, большое сердце и его распад на слова ----------
+    const opening = document.getElementById("opening");
+    const openingBg = document.getElementById("opening-bg");
+    const fx = document.getElementById("opening-fx");
+    const fxg = fx.getContext("2d");
+    const qCard = document.getElementById("q-card");
+    const qTitle = document.getElementById("q-title");
+    const qNote = document.getElementById("q-note");
+    const qHeart = document.getElementById("q-heart");
+    const yesBtn = document.getElementById("yes-btn");
+    const noBtn = document.getElementById("no-btn");
+    const noSlot = document.getElementById("no-slot");
+    const qMessage = document.getElementById("q-message");
+    const mainEl = document.querySelector("main");
+    mainEl.classList.add("pre-opening");
+
+    let opStage = "question"; // question | message | break | done
+    let opTime = 0;       // общее время вступления
+    let opT = 0;          // время текущего этапа
+    let yesScale = 1;
+    let noAttempts = 0;
+    let noMoved = false;
+    const no = { x: 0, y: 0, fromX: 0, fromY: 0, toX: 0, toY: 0, t: 1, dur: .42, ctrlX: 0, ctrlY: 0 };
+    const opPointers = new Map();
+    let opMouse = null;
+    let opMousePrev = null;
+    let opReady = false;
+    let bigGeom = null;
+    let heartSprite = null;
+    let burst = [];
+    let opFxKey = "";
+    const HOLD_MESSAGE = 4.0;
+    const GROW_MESSAGE = 1.15;
+    const BREAK_TIME = 0.85;
+    let skipAllowedUntil = 0;
+
+    // Плавающие фразы за карточкой
+    const opRng = seeded(314);
+    const driftPhrases = Array.from({ length: 24 }, (_, i) => ({
+      pi: i % PHRASES.length,
+      x: ((i * 0.61803398875) % 1) * .72 + .14,
+      y: (i + .5) / 24 + (opRng() - .5) * .018,
+      size: 14 + opRng() * 13,
+      alpha: .13 + opRng() * .17,
+      vx: (opRng() < .5 ? -1 : 1) * (.006 + opRng() * .012),
+      vy: -.003 - opRng() * .006,
+      phase: opRng() * TAU
+    }));
+    const dust = Array.from({ length: 42 }, () => ({
+      x: opRng(), y: opRng(), r: .5 + opRng() * 1.2,
+      phase: opRng() * TAU, speed: .4 + opRng() * 1.1
+    }));
+
+    function heartPath(g) {
+      g.beginPath();
+      for (let i = 0; i <= 160; i++) {
+        const t = i / 160 * TAU;
+        const x = Math.pow(Math.sin(t), 3);
+        const y = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) - OUTLINE_CY) / 16;
+        if (i === 0) g.moveTo(x, -y); else g.lineTo(x, -y);
+      }
+      g.closePath();
+    }
+
+    function buildHeartSprite() {
+      const c = document.createElement("canvas");
+      c.width = 1200; c.height = 1100;
+      const g = c.getContext("2d");
+      g.translate(600, 550);
+      g.scale(540, 540);
+      heartPath(g);
+      const grad = g.createRadialGradient(-.35, -.42, .04, 0, .05, 1.18);
+      grad.addColorStop(0, "#f45b80");
+      grad.addColorStop(.3, "#df2d60");
+      grad.addColorStop(.65, "#b91248");
+      grad.addColorStop(1, "#790832");
+      g.fillStyle = grad;
+      g.fill();
+      g.save();
+      g.clip();
+      // Мягкий объёмный блик на левой доле
+      g.translate(-.43, -.48);
+      g.rotate(-.55);
+      g.scale(.43, .22);
+      const shine = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      shine.addColorStop(0, "rgba(255,220,222,.48)");
+      shine.addColorStop(1, "rgba(255,220,222,0)");
+      g.fillStyle = shine;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+      // Затемнение середины, чтобы надпись читалась
+      const shade = g.createRadialGradient(0, -.05, .05, 0, -.05, .85);
+      shade.addColorStop(0, "rgba(112,0,40,.32)");
+      shade.addColorStop(1, "rgba(112,0,40,0)");
+      g.fillStyle = shade;
+      g.fillRect(-1.1, -1.1, 2.2, 2.2);
+      heartPath(g);
+      g.lineWidth = .009;
+      g.strokeStyle = "rgba(255,208,211,.78)";
+      g.stroke();
+      g.save();
+      g.scale(.925, .925);
+      heartPath(g);
+      g.lineWidth = .0035;
+      g.strokeStyle = "rgba(255,220,218,.32)";
+      g.stroke();
+      g.restore();
+      heartSprite = c;
+    }
+
+    function computeBigGeom() {
+      const aw = width - insets.left - insets.right;
+      const ah = height - insets.top - insets.bottom;
+      let sx = aw * .465;
+      let sy = sx;
+      // На высоком телефоне сердце чуть вытянуто, чтобы занять больше экрана
+      if (ah > aw) sy = Math.min(sx * 1.32, ah * .455 / .904);
+      if (sy * .904 > ah * .455) { sy = ah * .455 / .904; sx = Math.min(sx, sy); }
+      return {
+        cx: insets.left + aw / 2,
+        cy: insets.top + ah / 2,
+        sx, sy
+      };
+    }
+
+    function bigUniforms() {
+      const b = bigGeom || computeBigGeom();
+      return [
+        (b.cx - layout.cx) / layout.unit,
+        -(b.cy - layout.cy) / layout.unit,
+        b.sx / layout.unit,
+        b.sy / layout.unit
+      ];
+    }
+
+    function fitQuestionTitle() {
+      const available = qCard.clientWidth - parseFloat(getComputedStyle(qCard).paddingLeft) - parseFloat(getComputedStyle(qCard).paddingRight);
+      qTitle.style.fontSize = "";
+      let fs = parseFloat(getComputedStyle(qTitle).fontSize);
+      // Измеряем ширину текста, а не блока
+      const range = document.createRange();
+      range.selectNodeContents(qTitle);
+      let w = range.getBoundingClientRect().width;
+      const cardScale = qCard.getBoundingClientRect().width / Math.max(1, qCard.offsetWidth);
+      w /= Math.max(.01, cardScale);
+      if (w > available && available > 0) {
+        fs = fs * available / w * .98;
+        qTitle.style.fontSize = fs.toFixed(2) + "px";
+      }
+    }
+
+    function layoutMessage() {
+      bigGeom = computeBigGeom();
+      if (!qMessage.firstChild) return;
+      const b = bigGeom;
+      qMessage.style.left = b.cx + "px";
+      qMessage.style.top = (b.cy - b.sy * .10) + "px";
+      // Подбираем кегль так, чтобы каждая строка помещалась внутри сердца
+      const maxText = b.sx * 1.48;
+      let fs = Math.min(60, Math.max(30, b.sx * .275));
+      qMessage.style.fontSize = fs + "px";
+      const measure = () => {
+        let m = 0;
+        for (const el of qMessage.querySelectorAll(".msg-line")) {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          m = Math.max(m, r.getBoundingClientRect().width);
+        }
+        return m;
+      };
+      const oldTransform = qMessage.style.transform;
+      qMessage.style.transform = "translate(-50%, -50%)";
+      let w = measure();
+      if (w > maxText) {
+        fs *= maxText / w;
+        qMessage.style.fontSize = fs.toFixed(2) + "px";
+      }
+      const mh = qMessage.offsetHeight;
+      if (mh > b.sy * 1.18) {
+        fs *= b.sy * 1.18 / mh;
+        qMessage.style.fontSize = fs.toFixed(2) + "px";
+      }
+      qMessage.style.transform = oldTransform;
+    }
+
+    function rectAround(x, y, w, h, pad = 0) {
+      return { left: x - w / 2 - pad, right: x + w / 2 + pad, top: y - h / 2 - pad, bottom: y + h / 2 + pad };
+    }
+    function overlaps(a, b) {
+      return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }
+    function distToRect(x, y, r) {
+      const dx = Math.max(r.left - x, 0, x - r.right);
+      const dy = Math.max(r.top - y, 0, y - r.bottom);
+      return Math.hypot(dx, dy);
+    }
+    function noSize() {
+      return { w: noBtn.offsetWidth || 100, h: noBtn.offsetHeight || 46 };
+    }
+    function noRect(x = no.x, y = no.y, pad = 0) {
+      const { w, h } = noSize();
+      return rectAround(x, y, w, h, pad);
+    }
+    function noBounds() {
+      const { w, h } = noSize();
+      const m = 10;
+      return {
+        left: insets.left + m + w / 2,
+        right: width - insets.right - m - w / 2,
+        top: insets.top + m + h / 2,
+        bottom: height - insets.bottom - m - h / 2
+      };
+    }
+    function forbiddenRects() {
+      const out = [];
+      // Учитываем весь путь роста кнопки «Да»: она растёт преимущественно вправо
+      const y = yesBtn.getBoundingClientRect();
+      const q = qTitle.getBoundingClientRect();
+      const ratio = Math.max(1, yesBtnScaleTarget() / Math.max(.01, yesScale));
+      const ox = y.left + y.width * .20;
+      const oy = (y.top + y.bottom) / 2;
+      out.push({
+        left: ox + (y.left - ox) * ratio - 12,
+        right: ox + (y.right - ox) * ratio + 12,
+        top: oy - y.height * ratio / 2 - 12,
+        bottom: oy + y.height * ratio / 2 + 12
+      });
+      out.push({ left: q.left - 12, right: q.right + 12, top: q.top - 12, bottom: q.bottom + 12 });
+      return out;
+    }
+    function yesBtnScaleTarget() {
+      return Math.min(1.18, 1 + noAttempts * .035);
+    }
+    function activeThreats() {
+      const pts = Array.from(opPointers.values());
+      if (opMouse) pts.push(opMouse);
+      return pts;
+    }
+    function placeNo() {
+      const { w, h } = noSize();
+      noBtn.style.transform = "translate3d(" + (no.x - w / 2).toFixed(2) + "px," + (no.y - h / 2).toFixed(2) + "px,0)";
+    }
+    function homeNo() {
+      const r = noSlot.getBoundingClientRect();
+      no.x = no.toX = r.left + r.width / 2;
+      no.y = no.toY = r.top + r.height / 2;
+      no.t = 1;
+      placeNo();
+    }
+    function validNo(x, y, forbidden) {
+      const b = noBounds();
+      if (x < b.left - .01 || x > b.right + .01 || y < b.top - .01 || y > b.bottom + .01) return false;
+      const r = noRect(x, y);
+      return !forbidden.some(f => overlaps(r, f));
+    }
+    function curvePoint(t, a, c, b) {
+      const u = 1 - t;
+      return u * u * a + 2 * u * t * c + t * t * b;
+    }
+    function segmentClear(a, b, obstacles) {
+      for (const r of obstacles) {
+        let lo = 0, hi = 1, blocked = true;
+        for (let axis = 0; axis < 2; axis++) {
+          const s = axis === 0 ? a.x : a.y;
+          const d = axis === 0 ? b.x - a.x : b.y - a.y;
+          const mn = axis === 0 ? r.left : r.top;
+          const mx = axis === 0 ? r.right : r.bottom;
+          if (Math.abs(d) < 1e-9) {
+            if (s <= mn || s >= mx) { blocked = false; break; }
+          } else {
+            let t0 = (mn - s) / d, t1 = (mx - s) / d;
+            if (t0 > t1) { const tmp = t0; t0 = t1; t1 = tmp; }
+            lo = Math.max(lo, t0); hi = Math.min(hi, t1);
+            if (lo >= hi) { blocked = false; break; }
+          }
+        }
+        if (blocked && lo < hi) return false;
+      }
+      return true;
+    }
+
+    function noObstacles(forbidden) {
+      const { w, h } = noSize();
+      return forbidden.map(f => ({
+        left: f.left - w / 2, right: f.right + w / 2,
+        top: f.top - h / 2, bottom: f.bottom + h / 2
+      }));
+    }
+
+    // Ищем непрерывный путь в обход вопроса и кнопки «Да»
+    function findPath(tx, ty, forbidden) {
+      const start = { x: no.x, y: no.y }, end = { x: tx, y: ty };
+      const obs = noObstacles(forbidden);
+      const b = noBounds();
+      const threats = activeThreats();
+      let best = null, bestScore = Infinity;
+
+      if (true) {
+        const mx = (start.x + tx) / 2, my = (start.y + ty) / 2;
+        const dx = tx - start.x, dy = ty - start.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const nx = -dy / d, ny = dx / d;
+        const controls = [[mx, my]];
+        for (const off of [45, -45, 90, -90, 160, -160, 260, -260, 380, -380]) {
+          controls.push([mx + nx * off, my + ny * off]);
+        }
+        controls.push([start.x, ty], [tx, start.y]);
+        for (const c of controls) {
+          let score = Math.hypot(c[0] - mx, c[1] - my) * .02;
+          let prev = start, ok = true;
+          const pts = [start];
+          for (let i = 1; i <= 32; i++) {
+            const t = i / 32;
+            const pt = { x: curvePoint(t, start.x, c[0], tx), y: curvePoint(t, start.y, c[1], ty) };
+            if (!validNo(pt.x, pt.y, forbidden) || !segmentClear(prev, pt, obs)) { ok = false; break; }
+            if (i > 2) {
+              for (const p of threats) if (distToRect(p.x, p.y, noRect(pt.x, pt.y)) < 8) score += 12;
+            }
+            pts.push(pt);
+            prev = pt;
+          }
+          // Небольшая естественная дуга приятнее совершенно прямой линии
+          if (c === controls[0]) score += .6;
+          if (ok && score < bestScore) { bestScore = score; best = pts; }
+        }
+      }
+      if (best) return best;
+
+      // Если одной дуги недостаточно, обходим углы препятствий
+      const nodes = [start, end];
+      for (const r of obs) {
+        for (const [cx, cy] of [[r.left - 6, r.top - 6], [r.right + 6, r.top - 6],
+                                [r.left - 6, r.bottom + 6], [r.right + 6, r.bottom + 6]]) {
+          const x = clamp(cx, b.left, b.right), y = clamp(cy, b.top, b.bottom);
+          if (validNo(x, y, forbidden)) nodes.push({ x, y });
+        }
+      }
+      const dist = nodes.map(() => Infinity), prev = nodes.map(() => -1), visited = nodes.map(() => false);
+      dist[0] = 0;
+      for (let k = 0; k < nodes.length; k++) {
+        let u = -1;
+        for (let i = 0; i < nodes.length; i++) if (!visited[i] && (u < 0 || dist[i] < dist[u])) u = i;
+        if (u < 0 || !isFinite(dist[u])) break;
+        if (u === 1) break;
+        visited[u] = true;
+        for (let v = 0; v < nodes.length; v++) {
+          if (visited[v] || v === u || !segmentClear(nodes[u], nodes[v], obs)) continue;
+          const nd = dist[u] + Math.hypot(nodes[v].x - nodes[u].x, nodes[v].y - nodes[u].y);
+          if (nd < dist[v]) { dist[v] = nd; prev[v] = u; }
+        }
+      }
+      if (!isFinite(dist[1])) return null;
+      const route = [];
+      for (let i = 1; i !== -1; i = prev[i]) route.unshift(nodes[i]);
+
+      // Скругляем повороты там, где это безопасно
+      const out = [route[0]];
+      const toward = (p, q, distance) => {
+        const len = Math.hypot(q.x - p.x, q.y - p.y);
+        const k = len ? Math.min(1, distance / len) : 0;
+        return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k };
+      };
+      for (let i = 1; i < route.length - 1; i++) {
+        const p = route[i];
+        const len1 = Math.hypot(route[i - 1].x - p.x, route[i - 1].y - p.y);
+        const len2 = Math.hypot(route[i + 1].x - p.x, route[i + 1].y - p.y);
+        const radius = Math.min(60, len1 * .45, len2 * .45);
+        const a = toward(p, route[i - 1], radius), c = toward(p, route[i + 1], radius);
+        const arc = [a];
+        let ok = true;
+        for (let j = 1; j <= 12; j++) {
+          const t = j / 12;
+          const pt = { x: curvePoint(t, a.x, p.x, c.x), y: curvePoint(t, a.y, p.y, c.y) };
+          if (!validNo(pt.x, pt.y, forbidden) || !segmentClear(arc[arc.length - 1], pt, obs)) ok = false;
+          arc.push(pt);
+        }
+        if (ok) out.push(...arc); else out.push(p);
+      }
+      out.push(route[route.length - 1]);
+      return out;
+    }
+
+    function pointOnPath(pts, progress) {
+      let total = 0;
+      for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      let left = total * progress;
+      for (let i = 1; i < pts.length; i++) {
+        const len = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        if (len > 0 && left <= len) {
+          const k = left / len;
+          return { x: lerp(pts[i - 1].x, pts[i].x, k), y: lerp(pts[i - 1].y, pts[i].y, k) };
+        }
+        left -= len;
+      }
+      return pts[pts.length - 1];
+    }
+
+    function escapeNo(trigger, countAttempt = true) {
+      if (opStage !== "question") return;
+      if (countAttempt) noAttempts++;
+      const forbidden = forbiddenRects();
+      const b = noBounds();
+      const threats = activeThreats();
+      if (trigger && !threats.includes(trigger)) threats.push(trigger);
+      let candidates = [];
+      const cols = 9, rowsN = 13;
+      for (let iy = 0; iy < rowsN; iy++) {
+        for (let ix = 0; ix < cols; ix++) {
+          const x = lerp(b.left, b.right, (ix + .15 + Math.random() * .7) / cols);
+          const y = lerp(b.top, b.bottom, (iy + .15 + Math.random() * .7) / rowsN);
+          if (!validNo(x, y, forbidden)) continue;
+          const r = noRect(x, y);
+          let clearance = Infinity;
+          for (const p of threats) clearance = Math.min(clearance, distToRect(p.x, p.y, r));
+          if (!threats.length) clearance = 300;
+          const travel = Math.hypot(x - no.x, y - no.y);
+          const score = Math.min(clearance, 230) * 1.4 + Math.min(travel, 260) * .35 + Math.random() * 100
+            - (travel < 90 ? 300 : 0) - (clearance < 75 ? 1000 : 0);
+          candidates.push({ x, y, score, clearance });
+        }
+      }
+      candidates.sort((a, c) => c.score - a.score);
+      let chosen = null, path = null;
+      if (candidates.length) {
+        // На узком телефоне вопрос делит экран надвое. Иногда переносим кнопку
+        // на другую сторону мягким исчезновением, не проходя через текст.
+        const varySides = noAttempts > 1 && noAttempts % 3 === 0;
+        if (reduced || varySides) {
+          path = findPath(candidates[0].x, candidates[0].y, forbidden);
+          if (path || varySides) chosen = candidates[0];
+          if (reduced && !chosen) chosen = candidates[0];
+        }
+        if (!chosen) {
+          for (const c of candidates) {
+            const p = findPath(c.x, c.y, forbidden);
+            if (p) {
+              if (c.clearance >= 95 || candidates[0].clearance < 95) { chosen = c; path = p; }
+              break;
+            }
+          }
+        }
+        if (!chosen) { chosen = candidates[0]; path = null; }
+      } else {
+        chosen = { x: clamp(no.x, b.left, b.right), y: clamp(no.y, b.top, b.bottom) };
+      }
+
+      // Прерванное исчезновение продолжаем без резкого появления
+      const visible = parseFloat(noBtn.style.opacity);
+      no.fromAlpha = noMoved && isFinite(visible) ? visible : 1;
+      no.fromX = no.x; no.fromY = no.y;
+      no.toX = chosen.x; no.toY = chosen.y;
+      no.path = path;
+      no.fade = reduced || !path;
+      no.t = 0;
+      no.dur = no.fade ? .36 : .46;
+      noMoved = true;
+      const notes = ["", "Кажется, «Нет» немного стесняется…", "Не получится поймать…", "Сердце уже знает ответ", "Только «Да» — и это навсегда"];
+      qNote.textContent = noAttempts ? notes[Math.min(noAttempts, notes.length - 1)] : qNote.textContent;
+      // Кнопка сразу становится невидимой только там, где начинается перенос
+      if (trigger && distToRect(trigger.x, trigger.y, noRect()) === 0) {
+        // Прямое касание: мгновенно убираем видимую кнопку из-под пальца
+        no.fade = true;
+        no.x = no.toX; no.y = no.toY;
+        no.direct = true;
+        placeNo();
+      } else no.direct = false;
+      updateNoOpacity();
+    }
+
+    function updateNoOpacity() {
+      const enter = smooth(opTime / .9);
+      let a = 1;
+      if (no.t < 1 && no.fade) {
+        if (no.direct) a = smooth(no.t);
+        else if (no.t < .4) a = Math.min(no.fromAlpha === undefined ? 1 : no.fromAlpha, 1) * (1 - no.t / .4);
+        else a = (no.t - .4) / .6;
+      } else if (no.t < 1 && no.fromAlpha < 1) {
+        a = lerp(no.fromAlpha, 1, smooth(no.t / .35));
+      }
+      noBtn.style.opacity = String(enter * a);
+    }
+
+    function considerNo(x, y, kind, down) {
+      if (opStage !== "question" || !opReady) return;
+      const current = noRect();
+      const d = distToRect(x, y, current);
+      const radius = kind === "mouse" ? 66 : 48;
+      let threat = d < radius;
+      // Заранее замечаем курсор, который быстро приближается
+      if (kind === "mouse" && opMousePrev && !threat) {
+        const vx = x - opMousePrev.x, vy = y - opMousePrev.y;
+        const speed = Math.hypot(vx, vy);
+        if (speed > 2) {
+          const px = x + vx * 1.8, py = y + vy * 1.8;
+          if (distToRect(px, py, current) < 24 && d < 180) threat = true;
+        }
+      }
+      if (!threat) return;
+      // Дубли событий pointer/touch и уже начавшийся побег не считаем новыми попытками
+      const dest = noRect(no.toX, no.toY);
+      if (no.t < 1 && distToRect(x, y, dest) > radius + 20) {
+        // Если касание прямо на текущей кнопке, побег уже идёт
+        return;
+      }
+      if (down || threat) escapeNo({ x, y });
+    }
+
+    function openingPoint(e) { return { x: e.clientX, y: e.clientY }; }
+
+    function insideYes(x, y) {
+      const r = yesBtn.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }
+
+    const yesTouches = new Map();
+    let messageTap = null;
+
+    function beginningAccept() {
+      if (opStage !== "question") return;
+      opStage = "message";
+      opT = 0;
+      const r = qCard.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      burst = [];
+      const n = 46;
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * TAU;
+        const sp = 100 + Math.random() * 260;
+        burst.push({
+          x: cx + (Math.random() - .5) * r.width * .65,
+          y: cy + (Math.random() - .5) * r.height * .65,
+          vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 65,
+          size: 5 + Math.random() * 12,
+          rot: (Math.random() - .5) * 1.2,
+          life: 1 + Math.random() * .8,
+          age: 0,
+          color: ["#ffe1df", "#ffabc0", "#ff6f98", "#fff7ef"][i % 4]
+        });
+      }
+      qCard.style.pointerEvents = "none";
+      yesBtn.disabled = true;
+      qMessage.innerHTML = '<span class="msg-line">Я люблю тебя</span><span class="msg-line">сильно,</span><span class="msg-line msg-name">Руслана</span><span class="msg-ornament" aria-hidden="true">♡</span>';
+      layoutMessage();
+      opPointers.clear();
+    }
+
+    function beginBreak() {
+      if (opStage !== "message") return;
+      opStage = "break";
+      opT = 0;
+    }
+
+    function releaseMain() {
+      opStage = "done";
+      opening.hidden = true;
+      mainEl.classList.remove("pre-opening");
+      // Все таймеры основного сердца начинаются только сейчас
+      clock = 0;
+      angle = 0;
+      intro = reduced ? 1 : 0;
+      introDone = !!reduced;
+      mode = reduced ? "assembled" : "intro";
+      glow = reduced ? 1 : 0;
+      scatter = 0;
+      pulse = 1;
+      pulseClock = 0;
+      used = false;
+      lastInteraction = 0;
+      nextAutoFly = IDLE_BEFORE_FLY + (reduced ? 0 : 3.6);
+      if (reduced) nextAutoFly = IDLE_BEFORE_FLY;
+      captionIndex = 0;
+      captionTimer = 0;
+      captionShown = -1;
+      setCaption(0, true);
+      lastTapTime = -Infinity;
+      gesture = null;
+      lastTime = 0;
+      burst = [];
+      // Освобождаем память холста вступления
+      fx.width = 1; fx.height = 1;
+      heartSprite = null;
+    }
+
+    function drawMiniHeart(g, x, y, size, rot) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      g.scale(size / 16, size / 16);
+      g.beginPath();
+      g.moveTo(0, 7);
+      g.bezierCurveTo(-3, 4, -9, 0, -8, -4);
+      g.bezierCurveTo(-7, -9, -2, -9, 0, -5);
+      g.bezierCurveTo(2, -9, 7, -9, 8, -4);
+      g.bezierCurveTo(9, 0, 3, 4, 0, 7);
+      g.fill();
+      g.restore();
+    }
+
+    function updateOpening(dt) {
+      if (!opReady) return;
+      opTime += dt;
+      opT += dt;
+
+      yesScale += (yesBtnScaleTarget() - yesScale) * (reduced ? 1 : damp(9, dt));
+      yesBtn.style.transform = "scale(" + yesScale.toFixed(4) + ")";
+
+      if (opStage === "question") {
+        const enter = smooth(opTime / .9);
+        qCard.style.opacity = String(enter);
+        qCard.style.transform = reduced ? "none" : "translate3d(0," + ((1 - enter) * 18).toFixed(2) + "px,0) scale(" + (.97 + .03 * enter).toFixed(4) + ")";
+        const beat = reduced ? 0 : heartbeat(opTime);
+        qHeart.style.transform = "scale(" + (1 + beat * .12).toFixed(4) + ")";
+        if (!noMoved) homeNo();
+        else if (no.t < 1) {
+          no.t = Math.min(1, no.t + dt / no.dur);
+          const fading = no.fade || reduced;
+          if (fading) {
+            if (!no.fade && reduced) {
+              // Переключение на уменьшение движения во время побега
+              no.fade = true;
+              no.fromAlpha = 1;
+            }
+            if (!no.direct && (no.t >= .4)) {
+              // Если палец успел приблизиться к месту появления, выбираем другое
+              if (no.t - dt / no.dur < .4) {
+                const threats = activeThreats();
+                if (threats.some(p => distToRect(p.x, p.y, noRect(no.toX, no.toY)) < 48)) {
+                  escapeNo(null, false);
+                  placeNo();
+                  drawOpening(dt);
+                  return;
+                }
+              }
+              no.x = no.toX; no.y = no.toY;
+            }
+          } else {
+            // Быстро уходим из-под пальца и мягко останавливаемся
+            const t = no.t;
+            const e = 1 - Math.pow(1 - t, 2.4);
+            const pt = pointOnPath(no.path, e);
+            if (validNo(pt.x, pt.y, forbiddenRects())) {
+              no.x = pt.x; no.y = pt.y;
+            } else {
+              no.x = no.toX; no.y = no.toY;
+            }
+          }
+          placeNo();
+        }
+        updateNoOpacity();
+      } else if (opStage === "message") {
+        const dissolve = smooth(opT / .65);
+        qCard.style.opacity = String(1 - dissolve);
+        if (!reduced) {
+          qCard.style.transform = "scale(" + (1 + dissolve * .12).toFixed(4) + ")";
+          qCard.style.filter = dissolve > 0 ? "blur(" + (dissolve * 7).toFixed(2) + "px)" : "";
+        }
+        noBtn.style.opacity = String(1 - dissolve);
+        if (dissolve >= 1) { qCard.style.visibility = "hidden"; noBtn.style.visibility = "hidden"; }
+        if (opT >= GROW_MESSAGE + HOLD_MESSAGE) beginBreak();
+      }
+
+      if (opStage === "break" && opT >= BREAK_TIME) {
+        releaseMain();
+        return;
+      }
+      drawOpening(dt);
+    }
+
+    function drawOpening(dt) {
+      if (opStage === "done") return;
+      const k = Math.min(dpr, 2);
+      const key = width + "x" + height + "@" + k;
+      if (key !== opFxKey) {
+        fx.width = Math.max(1, Math.round(width * k));
+        fx.height = Math.max(1, Math.round(height * k));
+        opFxKey = key;
+      }
+      const g = fxg;
+      g.setTransform(k, 0, 0, k, 0, 0);
+      g.clearRect(0, 0, width, height);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-over";
+
+      const br = opStage === "break" ? smooth(opT / BREAK_TIME) : 0;
+      openingBg.style.opacity = String(1 - br);
+
+      const phraseAlpha = opStage === "question" ? smooth(opTime / 1.1) :
+        opStage === "message" ? 1 - .45 * smooth(opT / 1.2) : .55 * (1 - br);
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = "#ffd9df";
+      for (const p of driftPhrases) {
+        const tm = reduced ? 0 : opTime;
+        let x = (p.x + p.vx * tm) % 1;
+        let y = (p.y + p.vy * tm) % 1;
+        if (x < 0) x += 1;
+        if (y < 0) y += 1;
+        // Фразы мягко колышутся и остаются целиком внутри экрана
+        g.font = fontFor(p.pi, p.size, 400);
+        if ("direction" in g) g.direction = isRTL(p.pi) ? "rtl" : "ltr";
+        const label = displayText(p.pi);
+        const half = Math.min(width * .46, g.measureText(label).width / 2);
+        const margin = half + 12;
+        const xx = margin * 2 < width ? lerp(margin, width - margin, p.x) : width / 2;
+        const swing = Math.sin(p.phase + tm * .35) * Math.min(28, width * .07);
+        const drawX = clamp(xx + swing, Math.min(margin, width / 2), Math.max(width - margin, width / 2));
+        const drawY = clamp(p.y * height + Math.sin(p.phase * 1.7 + tm * .3) * 10, 18, height - 18);
+        g.globalAlpha = p.alpha * phraseAlpha;
+        g.fillText(label, drawX, drawY);
+      }
+      if ("direction" in g) g.direction = "ltr";
+      g.fillStyle = "#ffe5e5";
+      for (const p of dust) {
+        g.globalAlpha = (.18 + .3 * (reduced ? .5 : .5 + .5 * Math.sin(opTime * p.speed + p.phase))) * (1 - br);
+        g.beginPath();
+        g.arc(p.x * width, (p.y * height - (reduced ? 0 : opTime * 5 * p.speed) % height + height) % height, p.r, 0, TAU);
+        g.fill();
+      }
+
+      if (opStage === "message" || opStage === "break") {
+        if (!heartSprite) buildHeartSprite();
+        const b = bigGeom || computeBigGeom();
+        const tm = opStage === "break" ? GROW_MESSAGE + HOLD_MESSAGE : opT;
+        const grow = opStage === "break" ? 1 : smooth((tm - .18) / (GROW_MESSAGE - .18));
+        const appear = opStage === "break" ? 1 : smooth(tm / .45);
+        const beat = reduced ? 0 : heartbeat(Math.max(0, tm - .5));
+        let scale = reduced ? 1 : (.08 + .92 * grow);
+        if (!reduced && grow > 0 && grow < 1) scale += Math.sin(grow * Math.PI) * .035;
+        scale *= 1 + .018 * beat * grow;
+        if (opStage === "break" && !reduced) scale *= 1 + br * .04;
+
+        const alpha = appear * (1 - br);
+        g.save();
+        g.globalAlpha = .55 * alpha;
+        const haloR = Math.max(b.sx, b.sy) * 1.35;
+        const halo = g.createRadialGradient(b.cx, b.cy, 0, b.cx, b.cy, haloR);
+        halo.addColorStop(0, "rgba(255,70,120,.48)");
+        halo.addColorStop(.55, "rgba(255,50,110,.22)");
+        halo.addColorStop(1, "rgba(255,50,110,0)");
+        g.fillStyle = halo;
+        g.fillRect(b.cx - haloR, b.cy - haloR, haloR * 2, haloR * 2);
+        g.restore();
+
+        g.globalAlpha = alpha;
+        const dw = 1200 / 540 * b.sx * scale;
+        const dh = 1100 / 540 * b.sy * scale;
+        g.drawImage(heartSprite, b.cx - dw / 2, b.cy - dh / 2, dw, dh);
+
+        const textA = opStage === "break" ? 1 - smooth(opT / .4) : smooth((opT - .72) / .55);
+        qMessage.style.opacity = String(textA);
+        const ts = reduced ? 1 : (.94 + .06 * smooth((opT - .72) / .7)) * (1 + .008 * beat);
+        qMessage.style.transform = "translate(-50%, -50%) scale(" + ts.toFixed(4) + ")";
+      }
+
+      for (const p of burst) {
+        p.age += dt;
+        if (p.age >= p.life) continue;
+        if (!reduced) {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          const drag = Math.exp(-1.6 * dt);
+          p.vx *= drag; p.vy = p.vy * drag - 12 * dt;
+        }
+        g.globalAlpha = (1 - smooth(p.age / p.life)) * (1 - br);
+        g.fillStyle = p.color;
+        drawMiniHeart(g, p.x, p.y, p.size * (reduced ? 1 : .7 + .3 * Math.min(1, p.age * 6)), reduced ? 0 : p.rot + p.age * .3);
+      }
+      g.globalAlpha = 1;
+    }
+
+    function openingResize() {
+      if (!opReady || opStage === "done") return;
+      fitQuestionTitle();
+      layoutMessage();
+      if (opStage === "question") {
+        if (!noMoved) homeNo();
+        else {
+          // После изменения размеров оставляем кнопку в безопасном месте
+          const f = forbiddenRects();
+          if (validNo(no.toX, no.toY, f)) {
+            no.x = no.toX; no.y = no.toY; no.t = 1;
+          } else {
+            escapeNo(null, false);
+            no.x = no.toX; no.y = no.toY; no.t = 1;
+          }
+          placeNo();
+          updateNoOpacity();
+        }
+      }
+      drawOpening(0);
+    }
+
+    // События вступления перехватываем до обработчиков основного сердца
+    function openingEvent(e) {
+      if (opStage === "done") {
+        // Касание, начавшееся во вступлении, не передаём основному сердцу
+        if (opBlocked && (e.type === "touchend" || e.type === "touchcancel" || e.type === "mouseup" || e.type === "touchmove" || e.type === "mousemove")) {
+          if (e.cancelable && e.type.startsWith("touch")) e.preventDefault();
+          e.stopImmediatePropagation();
+          if (e.type === "mouseup" || ((e.type === "touchend" || e.type === "touchcancel") && e.touches.length === 0)) opBlocked = false;
+        }
+        return;
+      }
+      const type = e.type;
+      if (type.startsWith("touch")) {
+        if (e.cancelable) e.preventDefault();
+        lastTouch = performance.now();
+      }
+      e.stopImmediatePropagation();
+      if (type === "touchstart" || type === "mousedown" || type === "pointerdown") opBlocked = true;
+
+      if (type === "pointerdown") {
+        if (e.pointerType === "mouse") {
+          opMouse = openingPoint(e);
+        } else opPointers.set(e.pointerId, openingPoint(e));
+        considerNo(e.clientX, e.clientY, e.pointerType === "mouse" ? "mouse" : "touch", true);
+        if (opStage === "question" && e.button <= 0 && insideYes(e.clientX, e.clientY) && opTime > .25) {
+          yesTouches.set(e.pointerId, openingPoint(e));
+        }
+        if (opStage === "message" && e.button <= 0) {
+          messageTap = { x: e.clientX, y: e.clientY, id: e.pointerId, eligible: opT >= 1.5 };
+        }
+      } else if (type === "pointermove") {
+        if (e.pointerType === "mouse") {
+          opMousePrev = opMouse;
+          opMouse = openingPoint(e);
+          considerNo(e.clientX, e.clientY, "mouse", false);
+          opMousePrev = null;
+        } else {
+          opPointers.set(e.pointerId, openingPoint(e));
+          considerNo(e.clientX, e.clientY, "touch", false);
+        }
+      } else if (type === "pointerup" || type === "pointercancel") {
+        opPointers.delete(e.pointerId);
+        if (yesTouches.has(e.pointerId)) {
+          yesTouches.delete(e.pointerId);
+          if (type === "pointerup" && insideYes(e.clientX, e.clientY)) beginningAccept();
+        }
+        if (messageTap && messageTap.id === e.pointerId) {
+          const tap = messageTap;
+          messageTap = null;
+          if (type === "pointerup" && tap.eligible && opStage === "message" &&
+              Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 18) beginBreak();
+        }
+        if (type === "pointerup" || type === "pointercancel") {
+          if (!opPointers.size && e.pointerType !== "mouse") {
+            // Остальные касания учитываются отдельно
+          }
+        }
+      } else if (type === "touchstart" || type === "touchmove") {
+        for (const t of e.touches) considerNo(t.clientX, t.clientY, "touch", type === "touchstart");
+      } else if (type === "touchend" || type === "touchcancel" || type === "mouseup") {
+        opBlocked = false;
+      } else if (type === "click") {
+        // Подробные указатели уже обработаны; click с detail=0 приходит с клавиатуры или средств доступности
+        if (e.target === yesBtn && e.detail === 0) beginningAccept();
+      }
+    }
+    let opBlocked = false;
+
+    for (const name of ["pointerdown", "pointermove", "pointerup", "pointercancel",
+                        "touchstart", "touchmove", "touchend", "touchcancel",
+                        "mousedown", "mousemove", "mouseup", "click", "dblclick"]) {
+      window.addEventListener(name, e => {
+        if (opStage === "done" && !opBlocked) return;
+        if (opStage === "done" && opBlocked && (name === "pointerdown" || name === "touchstart" || name === "mousedown")) {
+          // Новое касание после вступления уже относится к основному сердцу
+          if (name !== "pointerdown") opBlocked = false;
+          return;
+        }
+        openingEvent(e);
+      }, { capture: true, passive: false });
+    }
+    document.addEventListener("mouseout", e => {
+      if (!e.relatedTarget) { opMouse = null; opMousePrev = null; }
+    });
+    window.addEventListener("blur", () => {
+      opPointers.clear(); yesTouches.clear(); messageTap = null; opBlocked = false;
+    });
+    window.addEventListener("keydown", e => {
+      if (opStage === "done") return;
+      if (e.target === noBtn) { if (e.key === "Enter" || e.key === " ") e.preventDefault(); return; }
+      if (opStage === "message" && (e.key === "Enter" || e.key === " ") && opT >= 1.5 && !e.repeat) {
+        e.preventDefault(); beginBreak();
+      }
+    });
+    // Возврат из кэша браузера тоже начинает страницу с вопроса
+    window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+
+    function initOpening() {
+      opReady = true;
+      fitQuestionTitle();
+      bigGeom = computeBigGeom();
+      homeNo();
+      updateOpening(0);
+      // Лишняя отрисовка не нужна, но начальное состояние должно быть плавным
+    }
+
+
+    function mainBreakSpread() {
+      if (opStage === "break") return smooth(opT / BREAK_TIME);
+      if (opStage === "done" && !introDone) return 1;
+      return 0;
+    }
+
+    // ---------- Запуск ----------
+    try {
+      const probe = document.createElement("canvas").getContext("webgl");
+      if (probe) {
+        const maxTex = probe.getParameter(probe.MAX_TEXTURE_SIZE) || 4096;
+        atlasLimit = maxTex >= 4096 ? 4096 : 2048;
+        if (maxTex < 2048) atlasLimit = Math.max(1024, maxTex);
+      }
+    } catch (e) { atlasLimit = 2048; }
+    if (atlasLimit < 4096) bigFont = 180;
+    buildAtlas();
+    buildBigAtlas();
+    buildInsideWords();
+   
+    useGL = initGL();
+    if (!useGL) {
+      // Контекст мог быть уже создан как webgl — для 2D нужен новый canvas
+      let ok = false;
+      try { ok = init2D(); } catch (e) { ok = false; }
+      if (!ok) replaceCanvasFor2D();
+      drawLimit = 600; // меньше слов, чтобы запасной режим оставался плавным
+      buildSprites2D();
+    }
+    function replaceCanvasFor2D() {
+      const fresh = canvas.cloneNode(false);
+      canvas.parentNode.replaceChild(fresh, canvas);
+      // canvas объявлен как const, поэтому рисуем через обёртку
+      canvas = fresh;
+      ctx2d = fresh.getContext("2d", { alpha: false });
+    }
+
+    canvas.addEventListener("webglcontextlost", e => {
+      e.preventDefault();
+      contextLost = true;
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      contextLost = false;
+      try { setupGL(); } catch (err) { contextLost = true; }
+    });
+
+    // ---------- События ----------
+    const findTouch = (list, id) => {
+      for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+      return null;
+    };
+
     document.addEventListener("touchstart", e => {
       if (e.cancelable) e.preventDefault();
       lastTouch = performance.now();
@@ -1053,7 +2616,6 @@ SOFTWARE.
 
     document.addEventListener("touchmove", e => {
       if (e.cancelable) e.preventDefault();
-      lastTouch = performance.now();
       if (!gesture || gesture.type !== "touch") return;
       const t = findTouch(e.changedTouches, gesture.id);
       if (t) moveGesture(t.clientX, t.clientY, e.timeStamp);
@@ -1068,7 +2630,6 @@ SOFTWARE.
     document.addEventListener("touchend", finishTouch, { passive: false });
     document.addEventListener("touchcancel", finishTouch, { passive: false });
 
-    // Поддержка мыши на компьютере.
     canvas.addEventListener("mousedown", e => {
       if (e.button !== 0 || performance.now() - lastTouch < 800) return;
       e.preventDefault();
@@ -1076,18 +2637,18 @@ SOFTWARE.
     });
     window.addEventListener("mousemove", e => {
       if (!gesture || gesture.type !== "mouse") return;
-      if ((e.buttons & 1) === 0) {
-        endGesture();
-        return;
-      }
+      if ((e.buttons & 1) === 0) { endGesture(); return; }
       moveGesture(e.clientX, e.clientY, e.timeStamp);
     });
     window.addEventListener("mouseup", e => {
       if (gesture && gesture.type === "mouse" && e.button === 0) endGesture();
     });
     window.addEventListener("blur", endGesture);
+    canvas.addEventListener("dblclick", e => {
+      e.preventDefault();
+      // Двойной клик уже обработан как два касания в endGesture, повторно не переключаем
+    });
 
-    // Запрещаем масштабирование, выделение и прокрутку, в том числе в iOS Safari.
     for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
       document.addEventListener(name, e => e.preventDefault(), { passive: false });
     }
@@ -1095,12 +2656,10 @@ SOFTWARE.
     document.addEventListener("selectstart", e => e.preventDefault());
     document.addEventListener("dragstart", e => e.preventDefault());
     document.addEventListener("contextmenu", e => e.preventDefault());
-    document.addEventListener("wheel", e => {
-      if (e.ctrlKey) e.preventDefault();
-    }, { passive: false });
+    document.addEventListener("wheel", e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
     if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-      hint.textContent = "Зажми кнопку мыши и потяни, чтобы закружить слова";
+      hint.innerHTML = "Зажмите кнопку мыши и потяните — слова разлетятся.<br>Двойной клик — заглянуть внутрь сердца";
     }
 
     let resizeFrame = 0;
@@ -1109,23 +2668,11 @@ SOFTWARE.
       resizeFrame = requestAnimationFrame(() => resize());
     }
     window.addEventListener("resize", scheduleResize);
-    window.addEventListener("orientationchange", () => {
-      scheduleResize();
-      setTimeout(() => resize(), 250);
-    });
+    window.addEventListener("orientationchange", () => { scheduleResize(); setTimeout(() => resize(), 250); });
     window.addEventListener("pageshow", scheduleResize);
     if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleResize);
 
-    function watchDensity() {
-      const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
-      const changed = () => { resize(); watchDensity(); };
-      if (query.addEventListener) query.addEventListener("change", changed, { once: true });
-    }
-
-    function changeMotion(e) {
-      reduced = e.matches;
-      if (reduced) pulse = 0;
-    }
+    function changeMotion(e) { reduced = e.matches; }
     if (motionQuery.addEventListener) motionQuery.addEventListener("change", changeMotion);
     else if (motionQuery.addListener) motionQuery.addListener(changeMotion);
 
@@ -1140,17 +2687,19 @@ SOFTWARE.
       }
     });
 
+    // Для проверки: доступ к состоянию
+    if (TEST) window.__heart = {
+      state: () => ({ opening: opStage, openingTime: opT, noAttempts, noPosition: [no.x, no.y], mode, intro, scatter, angle, fly: fly.amount, flyActive: fly.active, caption: captionShown, count: particles.length, drawCount, drawLimit, useGL, atlasInfo: atlas ? [atlas.width, atlas.height] : null, glyph0: glyphs[0], resScale, clock, reduced, dpr, canvas: [canvas.width, canvas.height] }),
+      flyNow: () => startFly(true),
+      flyBack: () => { if (fly.active) { fly.active = false; fly.returning = true; } },
+      setAngle: a => { angle = a; autoSpin = 0; },
+      step: dt => { manualClock = true; update(dt); if (useGL) renderGL(); else render2D(); }
+    };
+
+    document.getElementById("translations").textContent = PHRASES.map(p => p[1]).join(", ");
+    setCaption(0, true);
     resize(true);
-    if (reduced) {
-      mode = "assembled";
-      glow = 1;
-      angle = 0;
-      for (const p of particles) {
-        p.x = p.hx; p.y = p.hy;
-        p.rot = 0; p.delay = 0;
-      }
-    }
-    watchDensity();
+    initOpening();
     frameId = requestAnimationFrame(frame);
   })();
   </script>
