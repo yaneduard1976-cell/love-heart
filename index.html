@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<!--
+В основе — love-heart-Public: https://github.com/hadipashaw/love-heart-Public
+Дополнено управлением жестами, разлётом слов и пульсацией.
+
+MIT License
+
+Copyright (c) 2026 Hadi Pashaei | هادی پاشایی
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Я люблю тебя</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      touch-action: none;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-text-size-adjust: 100%;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas.dragging { cursor: grabbing; }
+    #safe-area {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      visibility: hidden;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+               env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
+    #hint {
+      position: absolute;
+      left: calc(20px + env(safe-area-inset-left, 0px));
+      right: calc(20px + env(safe-area-inset-right, 0px));
+      bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+      text-align: center;
+      font: 400 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      letter-spacing: .025em;
+      color: rgba(255, 210, 222, .62);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .8s ease;
+    }
+    #hint.visible { opacity: 1; }
+    #hint.hidden { opacity: 0; transition-duration: .35s; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    @media (max-height: 480px) {
+      #hint { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #hint { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 class="sr-only">Я люблю тебя — на разных языках</h1>
+    <p id="translations" class="sr-only"></p>
+    <canvas id="heart" aria-hidden="true"></canvas>
+    <div id="safe-area" aria-hidden="true"></div>
+    <p id="hint">Проведи пальцем, чтобы закружить слова</p>
+  </main>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // Признания обращены к девушке; где возможно, род говорящего не указан.
+    const PHRASES = [
+      ["ru", "Я люблю тебя"],
+      ["en", "I love you"],
+      ["ko", "사랑해"],
+      ["es", "Te amo"],
+      ["fr", "Je t’aime"],
+      ["it", "Ti amo"],
+      ["de", "Ich liebe dich"],
+      ["zh", "我爱你"],
+      ["ja", "愛してる"],
+      ["ar", "أحبكِ"],
+      ["pt", "Eu te amo"],
+      ["pl", "Kocham cię"],
+      ["tr", "Seni seviyorum"],
+      ["el", "Σ’ αγαπώ"],
+      ["hi", "मुझे तुमसे प्यार है"],
+      ["sv", "Jag älskar dig"],
+      ["da", "Jeg elsker dig"],
+      ["no", "Jeg elsker deg"],
+      ["fi", "Rakastan sinua"],
+      ["uk", "Я тебе кохаю"],
+      ["nl", "Ik hou van je"],
+      ["cs", "Miluji tě"],
+      ["ro", "Te iubesc"],
+      ["hu", "Szeretlek"],
+      ["fa", "دوستت دارم"],
+      ["id", "Aku cinta kamu"],
+      ["th", "รักเธอ"],
+      ["fil", "Mahal kita"],
+      ["ka", "მიყვარხარ"],
+      ["sw", "Nakupenda"]
+    ];
+
+    const BASE_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, "Noto Sans"';
+    const SCRIPT_FONTS = {
+      ko: '"Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", ',
+      zh: '"PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", ',
+      ja: '"Hiragino Sans", "Hiragino Kaku Gothic Sans", "Noto Sans CJK JP", "Noto Sans JP", ',
+      ar: '"Geeza Pro", "Noto Sans Arabic", "Noto Naskh Arabic", ',
+      fa: '"Geeza Pro", "Noto Sans Arabic", "Noto Naskh Arabic", ',
+      hi: '"Kohinoor Devanagari", "Noto Sans Devanagari", ',
+      th: '"Thonburi", "Noto Sans Thai", ',
+      ka: '"Noto Sans Georgian", '
+    };
+    const PALETTE = ["#ff4f7b", "#ff789b", "#ff5c68", "#ffa0b5", "#ff3f75", "#ff8a9e"];
+    const TAU = Math.PI * 2;
+
+    const canvas = document.getElementById("heart");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const hint = document.getElementById("hint");
+    const safeArea = document.getElementById("safe-area");
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduced = motionQuery.matches;
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+    const isRTL = index => PHRASES[index][0] === "ar" || PHRASES[index][0] === "fa";
+
+    function fontFor(index, size) {
+      const lang = PHRASES[index][0];
+      return `600 ${size}px ${SCRIPT_FONTS[lang] || ""}${BASE_FONT}, sans-serif`;
+    }
+
+    function displayText(index) {
+      // Изолируем направление арабского и персидского текста.
+      const text = PHRASES[index][1];
+      return isRTL(index) ? "\u2067" + text + "\u2069" : text;
+    }
+
+    function setDirection(c, index) {
+      if ("direction" in c) c.direction = isRTL(index) ? "rtl" : "ltr";
+      c.textAlign = "center";
+      c.textBaseline = "alphabetic";
+    }
+
+    // Постоянная последовательность даёт одинаковую красивую раскладку.
+    function seeded(seed) {
+      return function () {
+        seed = (seed + 0x6D2B79F5) >>> 0;
+        let t = seed;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // Параметрическое сердце из исходного проекта; ось Y направлена вниз.
+    function heart(a) {
+      return [
+        16 * Math.sin(a) ** 3,
+        -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))
+      ];
+    }
+
+    const rawHeart = Array.from({ length: 720 }, (_, i) => heart(TAU * i / 720));
+    const minY = Math.min(...rawHeart.map(p => p[1]));
+    const maxY = Math.max(...rawHeart.map(p => p[1]));
+    const heartHeight = maxY - minY;
+    const heartMiddle = (maxY + minY) / 2;
+    const POLY = rawHeart.map(([x, y]) => [x, y - heartMiddle]);
+    const HALF_H = heartHeight / 2;
+
+    function spans(y) {
+      const xs = [];
+      for (let i = 0; i < POLY.length; i++) {
+        const [x1, y1] = POLY[i];
+        const [x2, y2] = POLY[(i + 1) % POLY.length];
+        if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) {
+          xs.push(x1 + (y - y1) * (x2 - x1) / (y2 - y1));
+        }
+      }
+      xs.sort((a, b) => a - b);
+      const result = [];
+      for (let i = 0; i + 1 < xs.length; i += 2) result.push([xs[i], xs[i + 1]]);
+      return result;
+    }
+
+    function intersect(a, b) {
+      const result = [];
+      for (const x of a) for (const y of b) {
+        const lo = Math.max(x[0], y[0]);
+        const hi = Math.min(x[1], y[1]);
+        if (hi > lo) result.push([lo, hi]);
+      }
+      return result;
+    }
+
+    document.getElementById("translations").textContent =
+      PHRASES.map(p => p[1]).join(" · ");
+
+    const measureCanvas = document.createElement("canvas");
+    const measure = measureCanvas.getContext("2d");
+    const metrics = PHRASES.map((_, i) => {
+      measure.font = fontFor(i, 100);
+      setDirection(measure, i);
+      const m = measure.measureText(displayText(i));
+      return {
+        width: Math.max(m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) / 100,
+        left: m.actualBoundingBoxLeft / 100,
+        right: m.actualBoundingBoxRight / 100,
+        ascent: m.actualBoundingBoxAscent / 100,
+        descent: m.actualBoundingBoxDescent / 100
+      };
+    });
+
+    let width = 0, height = 0, dpr = 1;
+    let unit = 1, cx = 0, cy = 0;
+    let insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    let particles = [];
+    let sprites = [];
+    let layoutKey = "";
+    let background = document.createElement("canvas");
+    let halo = document.createElement("canvas");
+    let haloSize = { w: 0, h: 0 };
+
+    let mode = "returning";
+    let angle = 0;
+    let glow = 0;
+    let pulse = 0;
+    let pulseClock = 0;
+    let clock = 0;
+    let lastTime = 0;
+    let used = false;
+    let gesture = null;
+    let lastTouch = -Infinity;
+    let frameId = 0;
+
+    // Заполняем сердце горизонтальными строками, как в исходном проекте.
+    function makeLayout(font) {
+      const rng = seeded(11);
+      const counts = PHRASES.map(() => 0);
+      const placed = [];
+      const rowH = font * 1.48;
+      const gap = font * .62;
+      const rows = Math.floor((heartHeight - font * .35) / rowH);
+      const offset = font * .28;
+
+      for (let row = 0; row < rows; row++) {
+        const y = -HALF_H + offset + (row + .5) * rowH;
+        const half = font * .53;
+
+        // Проверяем несколько сечений, чтобы слова не выходили за контур.
+        let segments = spans(y);
+        for (const sy of [y - half, y + half, y - half / 2, y + half / 2]) {
+          segments = intersect(segments, spans(sy));
+        }
+
+        for (let [lo, hi] of segments) {
+          lo += font * .12;
+          hi -= font * .12;
+          const available = hi - lo;
+          let bestLine = null;
+          let bestCost = Infinity;
+
+          // Из нескольких вариантов выбираем строку с плотным и разнообразным заполнением.
+          for (let trial = 0; trial < 16; trial++) {
+            const line = [];
+            let total = 0;
+            let cost = 0;
+            while (line.length < 20) {
+              const space = available - total - gap * line.length;
+              let best = -1, bestScore = Infinity;
+              for (let i = 0; i < PHRASES.length; i++) {
+                const w = metrics[i].width * font;
+                if (w * .88 > space || line.includes(i)) continue;
+                const score = counts[i] * 5 + rng() * 8 - (w / Math.max(space, .01)) * 3;
+                if (score < bestScore) {
+                  bestScore = score;
+                  best = i;
+                }
+              }
+              if (best < 0) break;
+              line.push(best);
+              total += metrics[best].width * font;
+              cost += counts[best] === 0 ? -9 : counts[best] * 2.2;
+
+              const n = line.length;
+              const needed = total + gap * (n - 1);
+              const ratio = needed / available;
+              const fitCost = ratio <= 1
+                ? Math.max(0, .88 - ratio) * 65
+                : (ratio - 1) * 110;
+              if (fitCost + cost < bestCost) {
+                bestCost = fitCost + cost;
+                bestLine = line.slice();
+              }
+            }
+          }
+
+          if (!bestLine) continue;
+          const line = bestLine.map(index => ({ index, w: metrics[index].width * font }));
+          const n = line.length;
+          const total = line.reduce((sum, item) => sum + item.w, 0);
+          const preferredGap = font * .72;
+          const scale = clamp((available - preferredGap * (n - 1)) / total, .84, 1.16);
+          let spacing = n > 1 ? (available - total * scale) / (n - 1) : 0;
+          spacing = Math.min(spacing, font * 1.65);
+          const usedWidth = total * scale + spacing * (n - 1);
+          let x = (lo + hi) / 2 - usedWidth / 2;
+
+          for (let j = 0; j < n; j++) {
+            const item = line[j];
+            const edge = j === 0 || j === n - 1;
+            counts[item.index]++;
+            placed.push({
+              index: item.index,
+              x: x + item.w * scale / 2,
+              y,
+              font: font * scale,
+              w: item.w * scale,
+              color: edge ? (rng() < .5 ? 1 : 3) : Math.floor(rng() * PALETTE.length),
+              seed: rng()
+            });
+            x += item.w * scale + spacing;
+          }
+        }
+      }
+
+      return { placed, counts };
+    }
+
+    function buildLayout() {
+      // На телефоне оставляем текст достаточно крупным для чтения.
+      let px = clamp(Math.min(width, height) * .030, 10.5, 15.5);
+      if (width > 700 && height > 500) px = clamp(unit * .72, 14, 18);
+      let font = px / unit;
+      let layout = makeLayout(font);
+
+      for (let i = 0; i < 24; i++) {
+        const missing = layout.counts.some(c => c === 0);
+        const tooFew = layout.placed.length < PHRASES.length + 12;
+        if (!missing && !tooFew) break;
+        font *= .95;
+        layout = makeLayout(font);
+      }
+      return layout.placed;
+    }
+
+    function createParticles(layout, initial) {
+      const rng = seeded(29);
+      const old = particles;
+      particles = layout.map((p, i) => {
+        const a = rng() * TAU;
+        const distance = 5 + rng() * 17;
+        const previous = old.length ? old[i % old.length] : null;
+        const item = {
+          ...p,
+          hx: p.x,
+          hy: p.y,
+          vx: 0,
+          vy: 0,
+          rot: 0,
+          vr: 0,
+          delay: 0,
+          phase: rng() * TAU,
+          bias: rng() * 2 - 1,
+          swirl: rng() * 2 - 1,
+          stiffness: 34 + rng() * 12,
+          sprite: null
+        };
+        if (initial && !reduced) {
+          item.x = p.x + Math.cos(a) * distance;
+          item.y = p.y + Math.sin(a) * distance * 1.3;
+          item.rot = (rng() - .5) * 1.1;
+          item.delay = rng() * .35;
+          contain(item);
+        } else if (!initial && previous && mode !== "assembled") {
+          item.x = p.x + previous.x - previous.hx;
+          item.y = p.y + previous.y - previous.hy;
+          item.rot = previous.rot;
+        } else {
+          item.x = p.x;
+          item.y = p.y;
+        }
+        return item;
+      });
+    }
+
+    // Слова и их свечение заранее рисуются в отдельных изображениях.
+    function createSprites() {
+      const cache = new Map();
+      sprites = [];
+      for (const p of particles) {
+        const key = p.index + ":" + p.color + ":" + p.font.toFixed(4);
+        if (cache.has(key)) {
+          p.sprite = cache.get(key);
+          continue;
+        }
+        const m = metrics[p.index];
+        const fs = p.font * unit;
+        const pad = Math.ceil(fs * .65 + 3);
+        const w = Math.max(1, Math.ceil(m.width * fs + pad * 2));
+        const h = Math.max(1, Math.ceil(Math.max(fs * 1.3, (m.ascent + m.descent) * fs) + pad * 2));
+        const color = PALETTE[p.color];
+
+        function draw(withGlow) {
+          const c = document.createElement("canvas");
+          const resolution = withGlow ? Math.min(dpr, 1.5) : dpr;
+          c.width = Math.ceil(w * resolution);
+          c.height = Math.ceil(h * resolution);
+          const g = c.getContext("2d");
+          g.scale(resolution, resolution);
+          g.font = fontFor(p.index, fs);
+          setDirection(g, p.index);
+          const inkCenter = (m.right - m.left) * fs / 2;
+          const baseline = h / 2 + (m.ascent - m.descent) * fs / 2;
+          g.fillStyle = color;
+          if (withGlow) {
+            g.shadowColor = "#ff245f";
+            g.shadowBlur = fs * .55 * resolution;
+            g.fillText(displayText(p.index), w / 2 - inkCenter, baseline);
+            g.shadowBlur = fs * .22 * resolution;
+            g.fillText(displayText(p.index), w / 2 - inkCenter, baseline);
+          } else {
+            g.fillText(displayText(p.index), w / 2 - inkCenter, baseline);
+          }
+          return c;
+        }
+
+        const sprite = { plain: draw(false), glow: draw(true), w, h };
+        cache.set(key, sprite);
+        sprites.push(sprite);
+        p.sprite = sprite;
+      }
+    }
+
+    function traceHeart(g, scale, ox, oy) {
+      g.beginPath();
+      POLY.forEach(([x, y], i) => {
+        if (i === 0) g.moveTo(ox + x * scale, oy + y * scale);
+        else g.lineTo(ox + x * scale, oy + y * scale);
+      });
+      g.closePath();
+    }
+
+    function createBackground() {
+      background.width = Math.ceil(width * dpr);
+      background.height = Math.ceil(height * dpr);
+      const b = background.getContext("2d");
+      b.scale(dpr, dpr);
+      b.fillStyle = "#000";
+      b.fillRect(0, 0, width, height);
+
+      // Едва заметные звёзды не отвлекают от слов.
+      const rng = seeded(73);
+      const count = Math.round(clamp(width * height / 6500, 35, 150));
+      for (let i = 0; i < count; i++) {
+        const x = rng() * width;
+        const y = rng() * height;
+        const r = .35 + rng() * .65;
+        b.fillStyle = `rgba(255, 190, 210, ${.08 + rng() * .20})`;
+        b.beginPath();
+        b.arc(x, y, r, 0, TAU);
+        b.fill();
+      }
+
+      const pad = Math.max(40, unit * 5);
+      haloSize = { w: 32 * unit + pad * 2, h: heartHeight * unit + pad * 2 };
+      // Мягкому фону не нужна максимальная плотность пикселей.
+      const hd = Math.min(dpr, 1.5);
+      halo.width = Math.ceil(haloSize.w * hd);
+      halo.height = Math.ceil(haloSize.h * hd);
+      const h = halo.getContext("2d");
+      h.scale(hd, hd);
+      const ox = haloSize.w / 2;
+      const oy = haloSize.h / 2;
+
+      const ambient = h.createRadialGradient(ox, oy, 0, ox, oy, haloSize.w / 2);
+      ambient.addColorStop(0, "rgba(255, 20, 75, .13)");
+      ambient.addColorStop(.65, "rgba(200, 0, 55, .055)");
+      ambient.addColorStop(1, "rgba(0, 0, 0, 0)");
+      h.fillStyle = ambient;
+      h.fillRect(0, 0, haloSize.w, haloSize.h);
+
+      h.save();
+      h.shadowColor = "rgba(255, 25, 90, .65)";
+      h.shadowBlur = Math.min(60, unit * 2.5) * hd;
+      traceHeart(h, unit, ox, oy);
+      const fill = h.createRadialGradient(ox - unit * 4, oy - unit * 5, 0, ox, oy, unit * 19);
+      fill.addColorStop(0, "rgba(100, 0, 32, .32)");
+      fill.addColorStop(1, "rgba(65, 0, 22, .22)");
+      h.fillStyle = fill;
+      h.fill();
+      h.restore();
+
+      h.save();
+      traceHeart(h, unit * 1.012, ox, oy);
+      h.strokeStyle = "rgba(255, 90, 135, .30)";
+      h.lineWidth = .8;
+      h.shadowColor = "rgba(255, 35, 100, .8)";
+      h.shadowBlur = 8 * hd;
+      h.stroke();
+      h.restore();
+    }
+
+    function resize(force = false) {
+      const w = Math.max(1, window.innerWidth);
+      const h = Math.max(1, window.innerHeight);
+      const d = Math.min(window.devicePixelRatio || 1, 3);
+      const cs = getComputedStyle(safeArea);
+      const nextInsets = {
+        top: parseFloat(cs.paddingTop) || 0,
+        right: parseFloat(cs.paddingRight) || 0,
+        bottom: parseFloat(cs.paddingBottom) || 0,
+        left: parseFloat(cs.paddingLeft) || 0
+      };
+      const safeChanged = Object.keys(nextInsets).some(k => nextInsets[k] !== insets[k]);
+      if (!force && w === width && h === height && d === dpr && !safeChanged) return;
+
+      const initial = particles.length === 0;
+      width = w;
+      height = h;
+      dpr = d;
+      insets = nextInsets;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+
+      const aw = Math.max(80, width - insets.left - insets.right);
+      const ah = Math.max(80, height - insets.top - insets.bottom);
+      const verticalReserve = height < 480 ? 30 : 48;
+      unit = Math.max(.5, Math.min(
+        (aw - (aw < 500 ? 20 : 56)) / 32,
+        (ah - verticalReserve * 2) / heartHeight,
+        36
+      ));
+      cx = insets.left + aw / 2;
+      cy = insets.top + ah / 2 - (height > width ? Math.min(12, height * .012) : 0);
+
+      const category = (width > 700 && height > 500 ? "desktop:" : "mobile:") +
+        Math.round(unit * 2);
+      if (initial || category !== layoutKey || force) {
+        const layout = buildLayout();
+        // Если набор строк не изменился, сохраняем текущее движение.
+        const same = layout.length === particles.length && layout.every((p, i) =>
+          p.index === particles[i].index &&
+          Math.abs(p.x - particles[i].hx) < .001 &&
+          Math.abs(p.y - particles[i].hy) < .001 &&
+          Math.abs(p.font - particles[i].font) < .001
+        );
+        if (!same) {
+          const wasAssembled = mode === "assembled";
+          createParticles(layout, initial);
+          if (!initial && !wasAssembled && mode !== "dragging") mode = "returning";
+          if (!initial && mode === "dragging") {
+            // Следующее движение продолжается с текущих позиций.
+            for (const p of particles) { p.vx = 0; p.vy = 0; }
+          }
+        }
+        layoutKey = category;
+      }
+      for (const old of sprites) {
+        old.plain.width = old.plain.height = 0;
+        old.glow.width = old.glow.height = 0;
+      }
+      assignScatterField();
+      if (particles.length) {
+        for (const p of particles) {
+          if (!Number.isFinite(p.tx) || !Number.isFinite(p.ty)) {
+            p.tx = p.x;
+            p.ty = p.y;
+          }
+        }
+      }
+      createSprites();
+      createBackground();
+      invalidateCache();
+      render();
+    }
+
+    function rotate(x, y, a) {
+      const c = Math.cos(a), s = Math.sin(a);
+      return [x * c - y * s, x * s + y * c];
+    }
+
+    function beginGesture(type, id, x, y, time) {
+      if (gesture) return;
+      gesture = { type, id, x, y, startX: x, startY: y, time, speed: 0 };
+      mode = "dragging";
+      canvas.classList.add("dragging");
+      // Захват сохраняет текущие координаты, даже посреди сборки.
+      for (const p of particles) {
+        p.delay = 0;
+        p.tx = p.x;
+        p.ty = p.y;
+        p.vx = 0;
+        p.vy = 0;
+        p.vr = 0;
+      }
+      used = true;
+      hint.classList.remove("visible");
+      hint.classList.add("hidden");
+    }
+
+    function moveGesture(x, y, time) {
+      if (!gesture) return;
+      const dx = x - gesture.x;
+      const dy = y - gesture.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < .01) return;
+
+      const elapsed = Math.max(8, time - gesture.time);
+      const instantSpeed = distance / elapsed; // CSS-пиксели за миллисекунду
+      gesture.speed += (instantSpeed - gesture.speed) * .55;
+      gesture.x = x;
+      gesture.y = y;
+      gesture.time = time;
+
+      const speed = clamp(gesture.speed, 0, 3);
+      const strength = reduced ? .4 : 1;
+      const sensitivity = clamp(390 / Math.max(320, Math.min(width, height * 1.4)), .65, 1.15);
+      const turn = (dx * .0036 + dy * .0021) * sensitivity * (reduced ? .55 : 1);
+      angle += turn;
+
+      // Быстрый свайп разбрасывает слова дальше, чем медленное движение.
+      const travel = distance / Math.max(180, Math.min(width, height, 600));
+      const gain = travel * (2.8 + 5.5 * Math.min(speed, 2.2));
+      const amount = 1 - Math.exp(-gain);
+
+      for (const p of particles) {
+        [p.tx, p.ty] = rotate(p.tx, p.ty, turn);
+        [p.x, p.y] = rotate(p.x, p.y, turn);
+        [p.vx, p.vy] = rotate(p.vx, p.vy, turn);
+        p.rot += turn * .4;
+
+        // Распределяем слова по экрану, чтобы они меньше перекрывали друг друга.
+        const extentX = Math.max(0, width / 2 - insets.left - insets.right - p.w * unit * .52 - 10) / unit;
+        const extentY = Math.max(0, height / 2 - insets.top - insets.bottom - p.font * unit * 2.5 - 16) / unit;
+        let dxField = p.fx * Math.min(extentX, 30);
+        let dyField = p.fy * Math.min(extentY, 34);
+        [dxField, dyField] = rotate(dxField * .92, dyField * .92, Math.sin(angle) * .12);
+
+        const home = rotate(p.hx, p.hy, angle);
+        const goalX = home[0] + (dxField - home[0]) * strength;
+        const goalY = home[1] + (dyField - home[1]) * strength;
+        p.tx += (goalX - p.tx) * amount;
+        p.ty += (goalY - p.ty) * amount;
+      }
+    }
+
+    // Равномерно назначаем каждому слову место на экране для разлёта.
+    function assignScatterField() {
+      const n = particles.length;
+      if (!n) return;
+      const rng = seeded(47);
+      const cols = Math.max(2, Math.round(Math.sqrt(n * width / height * .65)));
+      const rows = Math.ceil(n / cols);
+      const field = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          field.push({
+            x: clamp((c + .5 + (rng() - .5) * .55) / cols * 2 - 1, -1, 1),
+            y: clamp((r + .5 + (rng() - .5) * .55) / rows * 2 - 1, -1, 1)
+          });
+        }
+      }
+
+      // Равномерно отбираем нужное количество ячеек.
+      while (field.length > n) {
+        const index = Math.floor(rng() * field.length);
+        field.splice(index, 1);
+      }
+
+      const ordered = particles.slice().sort((a, b) => a.hy - b.hy);
+      field.sort((a, b) => a.y - b.y);
+      const bands = Math.min(rows, Math.max(1, Math.ceil(n / cols)));
+      for (let b = 0; b < bands; b++) {
+        const from = Math.floor(b * n / bands);
+        const to = Math.floor((b + 1) * n / bands);
+        const ps = ordered.slice(from, to).sort((a, c) => a.hx - c.hx);
+        const fs = field.slice(from, to).sort((a, c) => a.x - c.x);
+        ps.forEach((p, i) => {
+          p.fx = fs[i].x;
+          p.fy = fs[i].y;
+        });
+      }
+      // Немного раздвигаем конечные точки, уменьшая наложения слов при разлёте.
+      const points = particles.map(p => ({
+        p,
+        ex: Math.max(1, Math.min(30, Math.max(0, width / 2 - insets.left - insets.right - p.w * unit * .52 - 10) / unit)) * .92,
+        ey: Math.max(1, Math.min(34, Math.max(0, height / 2 - insets.top - insets.bottom - p.font * unit * 2.5 - 16) / unit)) * .92,
+        x: 0, y: 0
+      }));
+      for (const q of points) {
+        q.x = q.p.fx * q.ex;
+        q.y = q.p.fy * q.ey;
+      }
+      for (let iteration = 0; iteration < 18; iteration++) {
+        for (let i = 0; i < points.length; i++) {
+          const a = points[i];
+          for (let j = i + 1; j < points.length; j++) {
+            const b = points[j];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const ox = (a.p.w + b.p.w) * .54 + .3 - Math.abs(dx);
+            if (ox <= 0) continue;
+            const oy = (a.p.font + b.p.font) * .9 - Math.abs(dy);
+            if (oy <= 0) continue;
+            if (oy < ox * .65) {
+              const shift = oy * .5 * (dy >= 0 ? 1 : -1);
+              a.y -= shift;
+              b.y += shift;
+            } else {
+              const shift = ox * .5 * (dx >= 0 ? 1 : -1);
+              a.x -= shift;
+              b.x += shift;
+            }
+          }
+        }
+        for (const q of points) {
+          q.x = clamp(q.x, -q.ex, q.ex);
+          q.y = clamp(q.y, -q.ey, q.ey);
+        }
+      }
+      for (const q of points) {
+        q.p.fx = q.x / q.ex;
+        q.p.fy = q.y / q.ey;
+      }
+    }
+
+    // Не даём словам выходить за края экрана и безопасную область.
+    function contain(p) {
+      const c = Math.abs(Math.cos(p.rot)), sn = Math.abs(Math.sin(p.rot));
+      const ex = Math.min(width * .45, (c * p.w + sn * p.font * 1.3) * unit / 2 + 5);
+      const ey = Math.min(height * .45, (sn * p.w + c * p.font * 1.3) * unit / 2 + 5);
+      const left = (-cx + insets.left + ex) / unit;
+      const right = (width - cx - insets.right - ex) / unit;
+      const top = (-cy + insets.top + ey) / unit;
+      const bottom = (height - cy - insets.bottom - ey) / unit;
+
+      if (p.x < left || p.x > right) {
+        const side = p.x < left ? -1 : 1;
+        if (p.vx * side > 0) {
+          // У бокового края часть движения направляется вверх или вниз.
+          if (height > width) p.vy += Math.abs(p.vx) * (p.bias >= 0 ? .55 : -.55);
+          p.vx *= -.22;
+        }
+        p.x = clamp(p.x, left, Math.max(left, right));
+      }
+      if (p.y < top || p.y > bottom) {
+        const side = p.y < top ? -1 : 1;
+        if (p.vy * side > 0) p.vy *= -.22;
+        p.y = clamp(p.y, top, Math.max(top, bottom));
+      }
+    }
+
+    function endGesture() {
+      if (!gesture) return;
+      gesture = null;
+      canvas.classList.remove("dragging");
+      mode = "returning";
+      angle = Math.atan2(Math.sin(angle), Math.cos(angle));
+      for (const p of particles) {
+        p.delay = reduced ? 0 : p.seed * .13;
+        // Возвращаем каждое слово кратчайшим поворотом.
+        p.rot = Math.atan2(Math.sin(p.rot), Math.cos(p.rot));
+      }
+    }
+
+    function heartbeat(t) {
+      const phase = t % 1.65;
+      const bump = (center, spread) => Math.exp(-(((phase - center) / spread) ** 2));
+      return bump(.18, .105) + .58 * bump(.46, .13);
+    }
+
+    function update(dt) {
+      clock += dt;
+      const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
+      const h = dt / steps;
+
+      for (let s = 0; s < steps; s++) {
+        for (const p of particles) {
+          if (mode === "dragging") {
+            // Плавно следуем за жестом, начиная с текущей позиции.
+            const oldX = p.x, oldY = p.y;
+            const follow = damp(reduced ? 18 : 17, h);
+            p.x += (p.tx - p.x) * follow;
+            p.y += (p.ty - p.y) * follow;
+            p.vx = (p.x - oldX) / h;
+            p.vy = (p.y - oldY) / h;
+            p.rot += p.vr * h;
+            p.vr *= Math.exp(-3.2 * h);
+            contain(p);
+          } else if (mode === "returning") {
+            if (p.delay > 0) {
+              p.delay -= h;
+              const friction = Math.exp(-5 * h);
+              p.x += p.vx * h;
+              p.y += p.vy * h;
+              p.vx *= friction;
+              p.vy *= friction;
+              p.rot += p.vr * h;
+              p.vr *= Math.exp(-5 * h);
+              continue;
+            }
+            const k = p.stiffness * (reduced ? 2.8 : 1);
+            const c = 2 * Math.sqrt(k);
+            p.vx += (-k * (p.x - p.hx) - c * p.vx) * h;
+            p.vy += (-k * (p.y - p.hy) - c * p.vy) * h;
+            p.x += p.vx * h;
+            p.y += p.vy * h;
+            p.vr += (-k * p.rot - c * p.vr) * h;
+            p.rot += p.vr * h;
+          }
+        }
+      }
+
+      if (mode === "returning") {
+        angle += (0 - angle) * damp(5, dt);
+        let settled = true;
+        for (const p of particles) {
+          if (p.delay > 0 ||
+              Math.abs(p.x - p.hx) * unit > .18 ||
+              Math.abs(p.y - p.hy) * unit > .18 ||
+              Math.abs(p.vx) * unit > 1.2 ||
+              Math.abs(p.vy) * unit > 1.2 ||
+              Math.abs(p.rot) > .003) {
+            settled = false;
+            break;
+          }
+        }
+        if (settled) {
+          mode = "assembled";
+          angle = 0;
+          pulseClock = 0;
+          for (const p of particles) {
+            p.x = p.hx; p.y = p.hy;
+            p.vx = p.vy = p.rot = p.vr = 0;
+          }
+        }
+      }
+
+      if (mode === "assembled") {
+        glow += (1 - glow) * damp(5, dt);
+        pulseClock += dt;
+      } else {
+        glow += (0 - glow) * damp(mode === "dragging" ? 9 : 5, dt);
+      }
+
+      if (reduced) {
+        pulse = 0;
+      } else {
+        const target = mode === "assembled" ? heartbeat(pulseClock) * glow : 0;
+        pulse += (target - pulse) * damp(mode === "assembled" ? 24 : 12, dt);
+      }
+
+      if (!used && mode === "assembled" && !hint.classList.contains("hidden")) {
+        hint.classList.add("visible");
+      }
+    }
+
+    function drawSprite(image, x, y, w, h, rotation, scale) {
+      const c = Math.cos(rotation) * scale * dpr;
+      const s = Math.sin(rotation) * scale * dpr;
+      ctx.setTransform(c, s, -s, c, x * dpr, y * dpr);
+      ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    }
+
+    let assembledCache = null;
+
+    // Готовое сердце кэшируем: в состоянии покоя телефону нужно меньше отрисовок.
+    function getAssembledCache() {
+      if (assembledCache) return assembledCache;
+      const pad = 40;
+      const w = 32 * unit + pad * 2;
+      const h = heartHeight * unit + pad * 2;
+
+      const plain = document.createElement("canvas");
+      plain.width = Math.ceil(w * dpr);
+      plain.height = Math.ceil(h * dpr);
+      const g = plain.getContext("2d");
+      g.scale(dpr, dpr);
+      for (const p of particles) {
+        const sp = p.sprite;
+        g.drawImage(sp.plain,
+          w / 2 + p.hx * unit - sp.w / 2,
+          h / 2 + p.hy * unit - sp.h / 2,
+          sp.w, sp.h);
+      }
+
+      // Объединяем оба вида свечения, чтобы сократить число полноэкранных отрисовок.
+      const glowLayer = document.createElement("canvas");
+      const gd = Math.min(dpr, 1.5);
+      const gw = Math.max(w, haloSize.w), gh = Math.max(h, haloSize.h);
+      glowLayer.width = Math.ceil(gw * gd);
+      glowLayer.height = Math.ceil(gh * gd);
+      const l = glowLayer.getContext("2d");
+      l.scale(gd, gd);
+      l.globalCompositeOperation = "lighter";
+      l.globalAlpha = .72;
+      l.drawImage(halo, (gw - haloSize.w) / 2, (gh - haloSize.h) / 2, haloSize.w, haloSize.h);
+      l.globalAlpha = .36;
+      for (const p of particles) {
+        const sp = p.sprite;
+        l.drawImage(sp.glow,
+          gw / 2 + p.hx * unit - sp.w / 2,
+          gh / 2 + p.hy * unit - sp.h / 2,
+          sp.w, sp.h);
+      }
+
+      assembledCache = { plain, glow: glowLayer, w, h, gw, gh };
+      return assembledCache;
+    }
+
+    function invalidateCache() {
+      if (!assembledCache) return;
+      assembledCache.plain.width = assembledCache.plain.height = 0;
+      assembledCache.glow.width = assembledCache.glow.height = 0;
+      assembledCache = null;
+    }
+
+    function render() {
+      if (!width || !height) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.drawImage(background, 0, 0, canvas.width, canvas.height);
+
+      const scale = 1 + pulse * .032;
+
+      if (mode === "assembled") {
+        const cache = getAssembledCache();
+        if (glow > .002) {
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = Math.min(1, glow * (.90 + pulse * .35));
+          drawSprite(cache.glow, cx, cy, cache.gw, cache.gh, 0, scale);
+        }
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = .90 + .10 * glow;
+        drawSprite(cache.plain, cx, cy, cache.w, cache.h, 0, scale);
+        ctx.globalAlpha = 1;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        return;
+      }
+
+      if (glow > .002) {
+        ctx.globalAlpha = glow * (.72 + pulse * .28);
+        ctx.globalCompositeOperation = "lighter";
+        drawSprite(halo, cx, cy, haloSize.w, haloSize.h, 0, scale);
+      }
+
+      // Сначала мягкое свечение, затем чёткие буквы.
+      if (glow > .002) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = glow * (.30 + pulse * .24);
+        for (const p of particles) {
+          const sp = p.sprite;
+          drawSprite(sp.glow,
+            cx + p.x * unit * scale,
+            cy + p.y * unit * scale,
+            sp.w, sp.h, p.rot, scale);
+        }
+      }
+
+      ctx.globalCompositeOperation = "source-over";
+      for (const p of particles) {
+        const sp = p.sprite;
+        ctx.globalAlpha = .90 + .10 * glow;
+        drawSprite(sp.plain,
+          cx + p.x * unit * scale,
+          cy + p.y * unit * scale,
+          sp.w, sp.h, p.rot, scale);
+      }
+      ctx.globalAlpha = 1;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+
+    function frame(now) {
+      const dt = lastTime ? Math.min(.1, Math.max(0, (now - lastTime) / 1000)) : 1 / 60;
+      lastTime = now;
+      update(dt);
+      render();
+      frameId = requestAnimationFrame(frame);
+    }
+
+    function findTouch(list, id) {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i];
+      }
+      return null;
+    }
+
+    // Обрабатываем один основной палец; дополнительные касания не вызывают скачков.
+    document.addEventListener("touchstart", e => {
+      if (e.cancelable) e.preventDefault();
+      lastTouch = performance.now();
+      if (gesture && gesture.type === "mouse") endGesture();
+      if (!gesture && e.changedTouches.length) {
+        const t = e.changedTouches[0];
+        beginGesture("touch", t.identifier, t.clientX, t.clientY, e.timeStamp);
+      }
+    }, { passive: false });
+
+    document.addEventListener("touchmove", e => {
+      if (e.cancelable) e.preventDefault();
+      lastTouch = performance.now();
+      if (!gesture || gesture.type !== "touch") return;
+      const t = findTouch(e.changedTouches, gesture.id);
+      if (t) moveGesture(t.clientX, t.clientY, e.timeStamp);
+    }, { passive: false });
+
+    function finishTouch(e) {
+      if (e.cancelable) e.preventDefault();
+      lastTouch = performance.now();
+      if (!gesture || gesture.type !== "touch") return;
+      if (findTouch(e.changedTouches, gesture.id) || e.touches.length === 0) endGesture();
+    }
+    document.addEventListener("touchend", finishTouch, { passive: false });
+    document.addEventListener("touchcancel", finishTouch, { passive: false });
+
+    // Поддержка мыши на компьютере.
+    canvas.addEventListener("mousedown", e => {
+      if (e.button !== 0 || performance.now() - lastTouch < 800) return;
+      e.preventDefault();
+      beginGesture("mouse", 0, e.clientX, e.clientY, e.timeStamp);
+    });
+    window.addEventListener("mousemove", e => {
+      if (!gesture || gesture.type !== "mouse") return;
+      if ((e.buttons & 1) === 0) {
+        endGesture();
+        return;
+      }
+      moveGesture(e.clientX, e.clientY, e.timeStamp);
+    });
+    window.addEventListener("mouseup", e => {
+      if (gesture && gesture.type === "mouse" && e.button === 0) endGesture();
+    });
+    window.addEventListener("blur", endGesture);
+
+    // Запрещаем масштабирование, выделение и прокрутку, в том числе в iOS Safari.
+    for (const name of ["gesturestart", "gesturechange", "gestureend"]) {
+      document.addEventListener(name, e => e.preventDefault(), { passive: false });
+    }
+    document.addEventListener("dblclick", e => e.preventDefault(), { passive: false });
+    document.addEventListener("selectstart", e => e.preventDefault());
+    document.addEventListener("dragstart", e => e.preventDefault());
+    document.addEventListener("contextmenu", e => e.preventDefault());
+    document.addEventListener("wheel", e => {
+      if (e.ctrlKey) e.preventDefault();
+    }, { passive: false });
+
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      hint.textContent = "Зажми кнопку мыши и потяни, чтобы закружить слова";
+    }
+
+    let resizeFrame = 0;
+    function scheduleResize() {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => resize());
+    }
+    window.addEventListener("resize", scheduleResize);
+    window.addEventListener("orientationchange", () => {
+      scheduleResize();
+      setTimeout(() => resize(), 250);
+    });
+    window.addEventListener("pageshow", scheduleResize);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleResize);
+
+    function watchDensity() {
+      const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      const changed = () => { resize(); watchDensity(); };
+      if (query.addEventListener) query.addEventListener("change", changed, { once: true });
+    }
+
+    function changeMotion(e) {
+      reduced = e.matches;
+      if (reduced) pulse = 0;
+    }
+    if (motionQuery.addEventListener) motionQuery.addEventListener("change", changeMotion);
+    else if (motionQuery.addListener) motionQuery.addListener(changeMotion);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        endGesture();
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+      } else if (!frameId) {
+        lastTime = 0;
+        frameId = requestAnimationFrame(frame);
+      }
+    });
+
+    resize(true);
+    if (reduced) {
+      mode = "assembled";
+      glow = 1;
+      angle = 0;
+      for (const p of particles) {
+        p.x = p.hx; p.y = p.hy;
+        p.rot = 0; p.delay = 0;
+      }
+    }
+    watchDensity();
+    frameId = requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
